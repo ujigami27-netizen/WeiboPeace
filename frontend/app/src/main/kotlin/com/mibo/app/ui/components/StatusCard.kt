@@ -182,7 +182,7 @@ fun StatusCard(
     var checkingEdit by remember(status.id) { mutableStateOf(false) }
     // 编辑微博：与删除同一口径（本人微博 + 已登录）。先在卡片侧拦带视频/文章的，
     // 再问服务端 checkCanEdit，被拒的文案原样透传，通过才打开编辑框。
-    val handleEdit: (() -> Unit)? = if (canDelete) {
+    val handleEdit: (() -> Unit)? = if (canDelete && PeacePolicy.isWritable()) {
         {
             if (!checkingEdit) {
                 val blocked = editCardBlockedReason(status)

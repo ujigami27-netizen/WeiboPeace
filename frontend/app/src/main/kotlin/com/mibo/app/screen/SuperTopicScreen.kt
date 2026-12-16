@@ -48,6 +48,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mibo.app.App
+import com.mibo.app.peace.PeacePolicy
 import com.mibo.app.data.ApiException
 import com.mibo.app.data.FeedPage
 import com.mibo.app.data.SuperTopicInfo
@@ -283,7 +284,7 @@ fun SuperTopicScreen(nav: NavState, containerId: String, fallbackUrl: String) {
                                                         },
                                                         modifier = Modifier.testTag("supertopic_follow"),
                                                     )
-                                                    TextButton(
+                                                    if (PeacePolicy.isWritable()) TextButton(
                                                         text = when {
                                                             checkinBusy -> "签到中…"
                                                             checkedInToday -> "已签到"

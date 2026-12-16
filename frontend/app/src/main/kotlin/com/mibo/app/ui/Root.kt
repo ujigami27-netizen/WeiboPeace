@@ -62,6 +62,7 @@ import coil3.compose.AsyncImage
 import com.kyant.backdrop.backdrops.layerBackdrop as kyantLayerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop as rememberKyantLayerBackdrop
 import com.mibo.app.App
+import com.mibo.app.peace.PeaceNetworkInterceptor
 import com.mibo.app.peace.PeacePolicy
 import com.mibo.app.data.Pic
 import com.mibo.app.data.StatusMemory
@@ -771,7 +772,15 @@ private fun RouteContent(route: Route, nav: NavState) {
         is Route.Publish -> if (PeacePolicy.isWritable()) PublishScreen(nav, route.draft) else androidx.compose.runtime.LaunchedEffect(Unit) { PeacePolicy.recordBlocked("访问发布页"); nav.pop() }
         is Route.Chat -> ChatScreen(nav, route.uid, route.name, route.gid)
         is Route.Notifications -> NotificationsScreen(nav, route.initialTab)
-        is Route.Web -> WebScreen(nav, route.url, route.title)
+        is Route.Web -> if (PeaceNetworkInterceptor.isBlockedWebUrl(route.url)) {
+            androidx.compose.runtime.LaunchedEffect(route.url) {
+                PeacePolicy.recordBlocked("网页举报/输出页 [${route.url}]")
+                App.toast("微博Peace 只读模式已拦截举报页")
+                nav.pop()
+            }
+        } else {
+            WebScreen(nav, route.url, route.title)
+        }
         is Route.Container -> if (route.cid == "230267") {
             FavoritesScreen(nav)
         } else {

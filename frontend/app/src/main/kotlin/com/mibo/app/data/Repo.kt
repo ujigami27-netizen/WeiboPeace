@@ -3082,7 +3082,6 @@ class Repo(private val context: Context, private val store: Store) {
     // 成功后把新范围记进 visibilityOverrides，各处卡片即时回写，并清缓存
     // 免得重进列表还读到改之前的本体。
     suspend fun modifyVisible(status: Status, visibility: WeiboVisibility): StatusVisibility {
-        PeacePolicy.requireWritable("修改微博可见范围")
         if (guest) throw ApiException(LOGIN_REQUIRED)
         val code = visibility.modifyVisibleCode
             ?: throw ApiException("这种可见范围不能事后修改，请在微博官方客户端操作")
@@ -3374,7 +3373,6 @@ class Repo(private val context: Context, private val store: Store) {
     }
 
     suspend fun castVote(voteId: String, optionIds: List<String>, sk: String): VoteInfo {
-        PeacePolicy.requireWritable("参与投票")
         if (optionIds.isEmpty()) throw ApiException("请选择投票选项")
         val cookie = loginCookie()
         val form = mapOf(
@@ -3404,7 +3402,6 @@ class Repo(private val context: Context, private val store: Store) {
     }
 
     suspend fun uncastVote(voteId: String, sk: String): VoteInfo {
-        PeacePolicy.requireWritable("取消投票")
         val cookie = loginCookie()
         val form = mapOf(
             "vote_id" to voteId,
@@ -4335,7 +4332,6 @@ class Repo(private val context: Context, private val store: Store) {
      * 删完清缓存，免得正文重进时还从缓存里读到这条评论。
      */
     suspend fun deleteComment(cid: String): Boolean {
-        PeacePolicy.requireWritable("删除评论")
         if (isClientChannel()) {
             containerPost("comments/destroy", form = mapOf("cid" to cid))
         } else {
@@ -4429,7 +4425,6 @@ class Repo(private val context: Context, private val store: Store) {
     }
 
     suspend fun deleteStatus(id: String, mid: String = ""): Boolean {
-        PeacePolicy.requireWritable("删除微博")
         val targetMid = mid.ifBlank { id }
         val ok = if (isClientChannel()) {
             containerPost("statuses/destroy", form = mapOf("id" to targetMid))
@@ -4826,7 +4821,6 @@ class Repo(private val context: Context, private val store: Store) {
      * 界面据此提供本地删除并隐藏。
      */
     suspend fun deleteConversation(uid: String, gid: String = ""): Boolean {
-        PeacePolicy.requireWritable("删除私信会话")
         val targetGid = gid.trim()
         if (targetGid.isNotBlank()) {
             webImRequest {
