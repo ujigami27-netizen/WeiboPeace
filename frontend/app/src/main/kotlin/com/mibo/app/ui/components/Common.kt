@@ -74,6 +74,15 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Back
+import androidx.compose.ui.platform.LocalDensity
+import top.yukonga.miuix.kmp.glass.GlassMotion
+import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
+import top.yukonga.miuix.kmp.glass.glassPanel
+import top.yukonga.miuix.kmp.glass.glassPressScale
+import top.yukonga.miuix.kmp.material.GlassDefaults
+import top.yukonga.miuix.kmp.material.GlassShadows
+import top.yukonga.miuix.kmp.material.GlassShape
+import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -391,24 +400,45 @@ fun TopBarTextButton(
 ) {
     val scheme = MiuixTheme.colorScheme
     val backdrop = LocalBackdrop.current
-    val isDark = scheme.background.luminance() < 0.5f
+    val density = LocalDensity.current
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
-    val pressProgress by animateFloatAsState(
-        targetValue = if (pressed) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.6f, stiffness = 400f),
-        label = "topBarTextPressProgress",
+    val scale by animateFloatAsState(
+        targetValue = if (pressed && enabled) glassPressScale(with(density) { 40.dp.toPx() }, density.density) else 1f,
+        animationSpec = if (pressed) GlassMotion.pressDown() else GlassMotion.pressUp(),
+        label = "topBarTextPressScale",
     )
-    val glassActive = blurEffectsEnabled() && backdrop != null
+    val contentAlpha by animateFloatAsState(
+        targetValue = if (pressed && enabled) GlassTopAppBarDefaults.PressedContentAlpha else 1f,
+        animationSpec = if (pressed) GlassMotion.pressDown() else GlassMotion.pressUp(),
+        label = "topBarTextPressAlpha",
+    )
+    val glassActive = blurEffectsEnabled() && backdrop != null && isRuntimeShaderSupported()
+    val fallbackFill = GlassTopAppBarDefaults.buttonFill()
     Box(
         modifier = modifier
             .height(40.dp)
             .graphicsLayer {
-                val scale = 1f + 0.06f * pressProgress
                 scaleX = scale
                 scaleY = scale
             }
-            .clip(RoundedCornerShape(50))
+            .glassPanel(
+                backdrop = if (glassActive) backdrop else null,
+                shape = GlassShape(20.dp),
+                style = GlassDefaults.Style,
+                alpha = 1f,
+                material = GlassTopAppBarDefaults.buttonMaterial(),
+                stroke = GlassTopAppBarDefaults.buttonStroke(),
+                shadow = GlassShadows.Regular,
+                shading = false,
+                fallback = if (!glassActive) {
+                    Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(fallbackFill)
+                } else {
+                    null
+                },
+            )
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -417,17 +447,6 @@ fun TopBarTextButton(
             ),
         contentAlignment = Alignment.Center,
     ) {
-        SystemGlassBackground(
-            cornerRadius = 20.dp,
-            isDark = isDark,
-            label = "top_bar_text_capsule",
-            fallback = if (liquidGlassActive(LocalLiquidBackdrop.current) && backdrop != null) {
-                Modifier.coolBarGlassPanel(backdrop, isDark, 20.dp, pressProgress = pressProgress)
-            } else {
-                Modifier.background(toolbarMaterialFill(), RoundedCornerShape(50))
-            },
-            modifier = Modifier.matchParentSize(),
-        )
         Text(
             text = text,
             fontSize = 14.sp,
@@ -435,7 +454,9 @@ fun TopBarTextButton(
             color = if (enabled) scheme.onBackground else scheme.onBackground.copy(alpha = 0.38f),
             maxLines = 1,
             softWrap = false,
-            modifier = Modifier.padding(horizontal = 16.dp),
+            modifier = Modifier
+                .padding(horizontal = 16.dp)
+                .graphicsLayer { alpha = contentAlpha },
         )
     }
 }
@@ -465,36 +486,52 @@ fun GlassCircleIconButton(
 
 @Composable
 fun GlassCircleButton(
-    glassLabel: String,
+    @Suppress("UNUSED_PARAMETER") glassLabel: String,
     onClick: () -> Unit,
     size: Dp = 40.dp,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    val scheme = MiuixTheme.colorScheme
     val backdrop = LocalBackdrop.current
-    val isDark = scheme.background.luminance() < 0.5f
+    val density = LocalDensity.current
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
-    val pressProgress by animateFloatAsState(
-        targetValue = if (pressed) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.6f, stiffness = 400f),
-        label = "glassCirclePressProgress",
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) glassPressScale(with(density) { size.toPx() }, density.density) else 1f,
+        animationSpec = if (pressed) GlassMotion.pressDown() else GlassMotion.pressUp(),
+        label = "glassCirclePressScale",
     )
-    // 只在液态开时走折射面板（高透由 SystemGlassBackground 层承担）；
-    // 两套都关保持原实色盘，不变成 Miuix 玻璃。
-    val background = Modifier
-        .background(scheme.surfaceContainer, CircleShape)
-        .border(0.5.dp, scheme.outline, CircleShape)
+    val contentAlpha by animateFloatAsState(
+        targetValue = if (pressed) GlassTopAppBarDefaults.PressedContentAlpha else 1f,
+        animationSpec = if (pressed) GlassMotion.pressDown() else GlassMotion.pressUp(),
+        label = "glassCirclePressAlpha",
+    )
+    val glassActive = blurEffectsEnabled() && backdrop != null && isRuntimeShaderSupported()
+    val fallbackFill = GlassTopAppBarDefaults.buttonFill()
     Box(
         modifier = modifier
             .size(size)
             .graphicsLayer {
-                val scale = 1f - 0.04f * pressProgress
                 scaleX = scale
                 scaleY = scale
             }
-            .clip(CircleShape)
+            .glassPanel(
+                backdrop = if (glassActive) backdrop else null,
+                shape = GlassShape(size / 2),
+                style = GlassDefaults.Style,
+                alpha = 1f,
+                material = GlassTopAppBarDefaults.buttonMaterial(),
+                stroke = GlassTopAppBarDefaults.buttonStroke(),
+                shadow = GlassShadows.Regular,
+                shading = false,
+                fallback = if (!glassActive) {
+                    Modifier
+                        .clip(CircleShape)
+                        .background(fallbackFill)
+                } else {
+                    null
+                },
+            )
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -502,44 +539,16 @@ fun GlassCircleButton(
             ),
         contentAlignment = Alignment.Center,
     ) {
-        SystemGlassBackground(
-            cornerRadius = size / 2,
-            isDark = isDark,
-            label = glassLabel,
-            fallback = background,
-            modifier = Modifier.matchParentSize(),
-        )
-        content()
+        Box(Modifier.graphicsLayer { alpha = contentAlpha }) {
+            content()
+        }
     }
 }
 
 @Composable
 fun BackIconButton(glassLabel: String? = null, onClick: () -> Unit) {
-    // 液态或高透任一开时全 app 返回键走玻璃圆钮同步；都关时保持原实色盘
-    // （Miuix 玻璃小圆盘真机发黑，见下方注释，不回退到它）。
-    if (glassLabel != null || liquidGlassActive(LocalLiquidBackdrop.current) ||
-        App.settings.systemGlassExperimental
-    ) {
-        GlassCircleIconButton(MiuixIcons.Back, "返回", glassLabel ?: "back_circle", onClick)
-        return
-    }
-    // 不用柔光玻璃：40dp 小圆盘在真机上会渲成近黑实心盘，图标又随主题走深色，
-    // 压在浅色内容上发黑发闷（2026-12-10 用户截图点名）。改走确定性的浅磨砂盘：
-    // 与文字钮同一份底色（surfaceContainerHigh）降到 75% 不透明 + 细描边，
-    // 图标用 onSurface；深色模式下底色与图标都由主题推导，同样成立。
-    val scheme = MiuixTheme.colorScheme
-    Box(
-        modifier = Modifier
-            .size(40.dp)
-            .clip(CircleShape)
-            .background(toolbarMaterialFill().copy(alpha = 0.75f))
-            .border(1.dp, scheme.outline.copy(alpha = 0.35f), CircleShape)
-            .hdrGlassEdge(20.dp, scheme.background.luminance() < 0.5f)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(MiuixIcons.Back, "返回", Modifier.size(24.dp), tint = scheme.onSurface)
-    }
+    // 统一走 Miuix 官方 GlassCircleIconButton（GlassTopAppBarDefaults.buttonMaterial + buttonStroke + pressDown/Up）
+    GlassCircleIconButton(MiuixIcons.Back, "返回", glassLabel ?: "back_circle", onClick)
 }
 
 fun fmtCount(value: Int): String {

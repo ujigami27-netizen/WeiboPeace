@@ -245,6 +245,7 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.glassPanel
 import top.yukonga.miuix.kmp.material.GlassDefaults
+import top.yukonga.miuix.kmp.material.GlassMaterials
 import top.yukonga.miuix.kmp.material.GlassEdgeStrokes
 import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.icon.extended.Back
@@ -425,9 +426,9 @@ private fun MediaMaterialPill(
         } else Modifier.glassPanel(
             backdrop = backdrop,
             shape = GlassShape(50.dp),
-            style = GlassDefaults.style(isDark),
-            alpha = App.settings.barGlassAlpha,
-            material = hyperGlassMaterial(isDark),
+            style = GlassDefaults.Style,
+            alpha = 1f,
+            material = GlassMaterials.puredThinGlass(isDark),
             stroke = GlassEdgeStrokes.forTheme(isDark),
             shadow = null,
             shading = false,

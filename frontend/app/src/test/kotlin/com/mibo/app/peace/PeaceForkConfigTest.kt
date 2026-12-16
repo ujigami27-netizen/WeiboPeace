@@ -47,12 +47,30 @@ class PeaceForkConfigTest {
     }
 
     @Test
-    fun miuixUnifiedSurfacesHaveZeroLiquidGlassOrLegacyBorders() {
+    fun miuixUnifiedSurfacesHaveOfficialBlurAndZeroJellyBloat() {
         assertEquals(0.dp, AppBarGlassExtraHeight)
         assertFalse("Liquid glass must remain disabled", liquidGlassActive(null))
 
+        val blurKt = File(appRoot(), "src/main/kotlin/com/mibo/app/ui/Blur.kt").readText()
+        assertTrue("Blur.kt must enable official Miuix blur engine", blurKt.contains("fun blurEffectsEnabled(): Boolean = true"))
+        assertTrue("AppBarSurface must use official progressiveTextureBlur", blurKt.contains("progressiveTextureBlur("))
+        assertTrue("AppBarSurface must use official ProgressiveBlur.Top", blurKt.contains("ProgressiveBlur.Top"))
+        assertTrue("AppBarSurface must use official GlassTopAppBarDefaults.BandOverhang", blurKt.contains("GlassTopAppBarDefaults.BandOverhang"))
+        assertTrue("AppBarSurface must use official GlassTopAppBarDefaults.bandBrush fallback", blurKt.contains("GlassTopAppBarDefaults.bandBrush"))
+        assertFalse("Blur.kt must not apply 0.5x HyperChanger blur hack", blurKt.contains("blurRadius * 0.5f"))
+
         val shellKt = File(appRoot(), "src/main/kotlin/com/mibo/app/ui/Shell.kt").readText()
         assertFalse("Top/bottom indicator pills must not use colored 1.5dp borders", shellKt.contains("primary.copy(alpha = 0.55f)"))
+        assertFalse("FloatingTabItem must not use 1.18f jelly press bloat", shellKt.contains("1.18f"))
+        assertFalse("FloatingBottomBar must not use manual Euler frame loop", shellKt.contains("1500f * (target - pos)"))
+        assertTrue("FloatingBottomBar must use official GlassMotion.edgeSpring", shellKt.contains("GlassMotion.edgeSpring"))
+        assertTrue("FloatingBottomBar must use official GlassMotion.navDragFollow", shellKt.contains("GlassMotion.navDragFollow"))
+        assertTrue("FloatingBottomBar must use official GlassNavigationBarDefaults", shellKt.contains("GlassNavigationBarDefaults"))
+
+        val commonKt = File(appRoot(), "src/main/kotlin/com/mibo/app/ui/components/Common.kt").readText()
+        assertFalse("TopBarTextButton must not use 1.06x press bloat", commonKt.contains("1f + 0.06f * pressProgress"))
+        val detailKt = File(appRoot(), "src/main/kotlin/com/mibo/app/screen/DetailScreen.kt").readText()
+        assertFalse("Detail bottom toolbar must not use 1.04x press bloat", detailKt.contains("1f + 0.04f * pressProgress"))
     }
 
     @Test

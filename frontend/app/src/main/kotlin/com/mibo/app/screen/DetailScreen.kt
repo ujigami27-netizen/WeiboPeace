@@ -131,7 +131,6 @@ import com.mibo.app.ui.imageOrigin
 import com.mibo.app.ui.isLongImageAspect
 import com.mibo.app.ui.layerBackdropIf
 import com.mibo.app.ui.listScrollAlpha
-import com.mibo.app.ui.observePress
 import com.mibo.app.ui.pageContainerColor
 import com.mibo.app.ui.pinnedHeight
 import com.mibo.app.ui.reportTopBarBottom
@@ -1123,8 +1122,8 @@ internal fun CommentMoreButton(
         add(CommentMenuEntry("复制", MiuixIcons.Copy, true, ::copyText))
         if (PeacePolicy.isWritable()) {
             add(CommentMenuEntry("转发", MiuixIcons.Forward, !readOnly, onRepost))
+            add(CommentMenuEntry("回复", MiuixIcons.Reply, !readOnly, onReply))
         }
-        add(CommentMenuEntry("回复", MiuixIcons.Reply, !readOnly, onReply))
         if (mine) {
             add(CommentMenuEntry("删除", MiuixIcons.Delete, true) {
                 if (!deleting) confirmDelete = true
@@ -1934,45 +1933,18 @@ private fun DetailFloatingToolbar(
 ) {
     val scheme = MiuixTheme.colorScheme
     val backdrop = LocalBackdrop.current
-    val blur = blurEffectsEnabled()
-    val glassActive = blur && backdrop != null
     val isDark = scheme.background.luminance() < 0.5f
-    var pressed by remember { mutableStateOf(false) }
-    val pressProgress by animateFloatAsState(
-        targetValue = if (pressed) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.6f, stiffness = 400f),
-        label = "detailToolbarPressProgress",
-    )
     Box(
         modifier = modifier.fillMaxWidth(),
         contentAlignment = Alignment.Center,
     ) {
         Box(
-            Modifier
-                .observePress { pressed = it }
-                .graphicsLayer {
-                    val scale = 1f + 0.04f * pressProgress
-                    scaleX = scale
-                    scaleY = scale
-                },
-        ) {
-            SystemGlassBackground(
-                cornerRadius = DetailToolbarHeight / 2,
+            Modifier.coolBarGlassPanel(
+                backdrop = if (blurEffectsEnabled()) backdrop else null,
                 isDark = isDark,
-                label = "detail_bottom_capsule",
-                fallback = if (glassActive && backdrop != null) {
-                    Modifier.coolBarGlassPanel(
-                        backdrop, isDark, DetailToolbarHeight / 2,
-                        pressProgress = pressProgress,
-                    )
-                } else {
-                    Modifier.background(
-                        scheme.surfaceContainer.copy(alpha = App.settings.barGlassAlpha),
-                        RoundedCornerShape(DetailToolbarHeight / 2),
-                    )
-                },
-                modifier = Modifier.matchParentSize(),
-            )
+                cornerRadius = DetailToolbarHeight / 2,
+            ),
+        ) {
             FloatingToolbar(
                 color = Color.Transparent,
                 cornerRadius = DetailToolbarHeight / 2,

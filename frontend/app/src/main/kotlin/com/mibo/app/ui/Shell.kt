@@ -62,6 +62,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -188,6 +189,20 @@ import top.yukonga.miuix.kmp.glass.glassPanel
 import top.yukonga.miuix.kmp.material.GlassDefaults
 import top.yukonga.miuix.kmp.material.GlassEdgeStrokes
 import top.yukonga.miuix.kmp.material.GlassShape
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.SpringSpec
+import androidx.compose.foundation.shape.CornerSize
+import androidx.compose.ui.input.pointer.changedToUp
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.util.fastRoundToInt
+import kotlinx.coroutines.flow.collectLatest
+import top.yukonga.miuix.kmp.glass.GlassMotion
+import top.yukonga.miuix.kmp.glass.GlassNavigationBarDefaults
+import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
+import top.yukonga.miuix.kmp.glass.glassPressScale
+import top.yukonga.miuix.kmp.material.GlassShadows
+import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import kotlin.math.abs
@@ -1937,13 +1952,12 @@ private fun SegmentedTabRow(
     val backdrop = LocalBackdrop.current
     val density = LocalDensity.current
     val segmentWidthPx = with(density) { segmentWidth.toPx() }
-    // 灵动滑动：位置走弹簧（带回弹），胶囊宽度按速度拉伸——动得越快拉得越长，
-    // 停下时缩回一格宽，就是酷安底栏那种果冻感。位置以「格」为单位动画。
+    // 官方 Miuix 分段指示器动效：GlassMotion.default() = folmeSpring(0.95f, 0.35f)
     val posAnim = remember { Animatable(selectedIndex.toFloat()) }
     LaunchedEffect(selectedIndex) {
         posAnim.animateTo(
             selectedIndex.toFloat(),
-            spring(dampingRatio = 0.65f, stiffness = 320f),
+            GlassMotion.default(),
         )
     }
     var dragOffsetPx by remember { mutableFloatStateOf(0f) }
@@ -1953,57 +1967,28 @@ private fun SegmentedTabRow(
         with(density) { dragOffsetPx.toDp() })
         .coerceIn(0.dp, maxOffset + segmentWidth - indicatorWidth)
     val shape = RoundedCornerShape(50)
-    // 液态按压（与底栏同款）：只观察不消费，点击与拖动切换照常；
-    // 整条胶囊胀大、分段指示胶囊随按压胀、折射/色散随 progress 增强。
-    var topPressed by remember { mutableStateOf(false) }
-    val topPressProgress by animateFloatAsState(
-        targetValue = if (topPressed) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.6f, stiffness = 400f),
-        label = "topPressProgress",
-    )
+    val glassActive = glass && backdrop != null && isRuntimeShaderSupported()
     Box(
         modifier
             .height(45.dp)
-            .observePress { topPressed = it }
-,
+            .glassPanel(
+                backdrop = if (glassActive) backdrop else null,
+                shape = GlassShape(CornerSize(50), CornerSize(50), CornerSize(50), CornerSize(50)),
+                style = GlassDefaults.Style,
+                alpha = 1f,
+                material = GlassNavigationBarDefaults.material(),
+                stroke = GlassNavigationBarDefaults.stroke(),
+                shadow = GlassShadows.Float,
+                shading = false,
+                fallback = if (!glassActive) {
+                    Modifier
+                        .clip(shape)
+                        .background(scheme.surfaceContainer)
+                } else {
+                    null
+                },
+            ),
     ) {
-        // 背景单独一层：透明度滑杆乘在整层玻璃上（graphicsLayer），内容不跟着淡；
-        // 只传 glassPanel 的 alpha 只调染色、模糊层仍不透明，滑杆没生效（v2.32 修复）。
-        // 系统玻璃开关开时顶栏大胶囊与底栏同走 SystemGlass 同参数，关时回 Miuix。
-        SystemGlassBackground(
-            cornerRadius = 22.dp,
-            isDark = isDark,
-            label = "top_capsule",
-            fallback = Modifier
-                .clip(shape)
-                .then(
-                    if (liquidGlassActive(LocalLiquidBackdrop.current)) {
-                        Modifier.liquidGlassPanel(
-                            LocalLiquidBackdrop.current!!, 50.dp, isDark,
-                            pressProgress = topPressProgress,
-                        )
-                    } else if (glass && backdrop != null) {
-                        Modifier
-                            .glassPanel(
-                                backdrop = backdrop,
-                                shape = GlassShape(50.dp),
-                                style = GlassDefaults.style(isDark),
-                                alpha = App.settings.barGlassAlpha,
-                                material = hyperGlassMaterial(isDark),
-                                stroke = GlassEdgeStrokes.forTheme(isDark),
-                                shadow = null,
-                                shading = false,
-                            )
-                    } else {
-                        Modifier
-                            .background(scheme.surfaceContainer, shape)
-                            .border(0.5.dp, scheme.outline, shape)
-                    },
-                )
-                // 外层大胶囊也要 HDR，三个按钮框各自也有（用户定）。
-                .hdrGlassEdge(22.dp, isDark),
-            modifier = Modifier.matchParentSize(),
-        )
         Box(Modifier.matchParentSize().padding(5.dp)) {
         Box(
             Modifier
@@ -2371,13 +2356,62 @@ private fun DropdownItem.toGlassMenuItem(): App.GlassMenuItem = App.GlassMenuIte
     onClick = onClick,
 )
 
+/**
+ * 1:1 对齐 Miuix 0.9.5-rc06 官方 `NavigationDragTarget.kt`：
+ * 计算同项拖尾与跨项前/后缘弹簧目标，避免手势拖拽卡滞或跳变。
+ */
+private data class PeaceNavDragTarget(
+    val left: Float,
+    val right: Float,
+    val following: Boolean,
+    val movingRight: Boolean,
+) {
+    val leftSpring: SpringSpec<Float>
+        get() = if (following) GlassMotion.navDragFollow() else GlassMotion.edgeSpring(!movingRight)
+
+    val rightSpring: SpringSpec<Float>
+        get() = if (following) GlassMotion.navDragFollow() else GlassMotion.edgeSpring(movingRight)
+}
+
+private fun peaceNavDragTarget(
+    left: Float,
+    width: Float,
+    minLeft: Float,
+    maxRight: Float,
+    delta: Float,
+    changedItem: Boolean,
+): PeaceNavDragTarget {
+    val start = left.coerceIn(minLeft, (maxRight - width).coerceAtLeast(minLeft))
+    val end = start + width
+    val trail = if (changedItem) 0f else (abs(delta) * 4f).coerceAtMost(60f)
+    return PeaceNavDragTarget(
+        left = if (delta > 0f && end < maxRight) start - trail else start,
+        right = if (delta < 0f && start > minLeft) end + trail else end,
+        following = !changedItem,
+        movingRight = delta > 0f,
+    )
+}
+
+/** 限制指示器渲染边界在最外侧条目之内，但不打断底层弹簧回弹（对齐 Miuix `navigationIndicatorBounds`）。 */
+private fun peaceNavIndicatorBounds(
+    left: Float,
+    right: Float,
+    containerWidth: Float,
+    inset: Float,
+    endInset: Float = inset,
+): Offset {
+    val min = inset.coerceIn(0f, containerWidth.coerceAtLeast(0f) / 2f)
+    val max = (containerWidth - endInset.coerceAtLeast(0f)).coerceAtLeast(min)
+    val start = left.coerceIn(min, max)
+    return Offset(start, right.coerceIn(start, max))
+}
+
 @Composable
 fun FloatingBottomBar(
     tab: Int,
     guest: Boolean,
     items: List<BottomBarItem> = BottomBarItem.DefaultHorizontal,
     messagesDot: Boolean = false,
-    // 「消息」被底栏隐藏时转移到「我」项的未读角标数（0 = 不显示）。
     profileBadgeCount: Int = 0,
     onItem: (BottomBarItem) -> Unit,
 
@@ -2386,55 +2420,24 @@ fun FloatingBottomBar(
     onExpandLongPress: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    // 「微博」单击切 tab；已在本页时再点 = 回顶刷新（MainShell 的 onTab 接线），长按发布已取消。
-    // 「消息」Tab 单击直接切页：通知入口已移到消息页顶部，不再弹二选一菜单。
     BoxWithConstraints(
         modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            // 底栏与屏幕底边的额外距离固定 8dp（在系统导航栏让位之上），不再提供调节。
-            .padding(bottom = 8.dp)
+            .padding(bottom = 8.dp),
     ) {
-        // 原 COUI BottomFloatingAccessoryNavigationBar（中央胶囊 + 两侧独立圆钮）Miuix 无对应，
-        // 改用 Miuix FloatingNavigationBar：左右配件收进同一条胶囊，两侧各留一个 48dp 的圆钮位，
-        // 三个 Tab 用自绘的图标+标签项（Miuix 的 FloatingNavigationBarItem 只画图标，标签仅作描述）。
-        // 底栏的系统栏让位仍由外层 Box 的 navigationBarsPadding 负责，故关掉组件自带的内边距处理。
-        // 玻璃开着时：组件底色改透明，胶囊面改由 coolBarGlassPanel 采样页面 backdrop 绘制
-        // （组件链里调用方 modifier 位于 squircleBackground 之后、内容之前，正好盖住底色层）。
-        // 组件自带的 1dp dropShadow 在 squircleBackground 之前绘制、glassPanel 的 shadow=null
-        // 关不掉它，故在调用处把 shadowElevation 压到 0，胶囊外圈不留阴影。
         val backdrop = LocalBackdrop.current
-        val glassActive = blurEffectsEnabled() && backdrop != null
+        val glassActive = blurEffectsEnabled() && backdrop != null && isRuntimeShaderSupported()
         val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
-        // 大小缩放只套在胶囊与展开钮本体上，定位锚点仍按钉住密度；但内容变宽后
-        // 固定边距排不下（276dp 内容 × 比例 + 12dp 间隔 + 两边边距要装进屏宽），
-        // 所以放大时左右边距按 barSideMarginDp 让出空间，间隔恒 12dp、永不重叠。
         val barScale = App.settings.barScale
         val sideMargin = barSideMarginDp(maxWidth.value, barScale)
-        // 底栏横滑切换（v1.99）：在胶囊条目行上按住左右滑，手指下条目实时高亮，
-        // 抬手落在哪个条目就打开哪个。结算走与点击完全相同的回调（下方 onActivate），
-        // 滑动期间条目的视觉选中态由 swipeHover 覆盖（见 FloatingTabItem.highlightOverride），
-        // 无障碍语义仍报真实选中项。展开圆钮在胶囊之外，不纳入横滑。
-        val swipeHover = remember { mutableStateOf<Int?>(null) }
         val settleItem by rememberUpdatedState(onItem)
-        // 横栏（胶囊）栏位，1~5 项，与竖栏分开配置。超过 3 项时条目等比收窄，
-        // 胶囊总宽保持 3 项时的宽度（3×64 + 2×4 间隔），边距与展开钮位置都不用动。
         val primaryItems = remember(items) { BottomBarItem.normalizeHorizontal(items) }
         val itemWidth = if (primaryItems.size <= 3) {
-            64.dp
+            66.dp
         } else {
-            ((200f - 4f * (primaryItems.size - 1)) / primaryItems.size).dp
+            (200f / primaryItems.size).dp
         }
-        // 系统柔光玻璃探针（v2.34 试用）：开关开且框架方法齐全时，横胶囊改自绘容器，
-        // 玻璃层垫 AndroidView 走系统材质（条目行与原组件共用同一份）；反射失败或
-        // 开关关时原样走 Miuix FloatingNavigationBar + coolBarGlassPanel。
-        var systemGlassFailed by remember { mutableStateOf(false) }
-        val systemGlassPresent = remember { SystemGlassProbe.methodsPresent() }
-        val systemGlass = App.settings.systemGlassExperimental && !systemGlassFailed &&
-            systemGlassPresent
-        // 液态选中胶囊：位置弹簧滑动、速度拉伸、纵向压扁（参考 AndroidLiquidGlass bottom tabs）。
-        // 当前页不在横栏里时（如横栏是 #/主页/搜索、人在「我」页）selectedPos = -1：
-        // 指示胶囊淡出隐藏、位置保持上次落点，不要钳到 0 错亮左一（2026-12-13 截图 bug）。
         val selectedPos = primaryItems.indexOfFirst { item ->
             when (item) {
                 BottomBarItem.Feed -> tab == 0
@@ -2443,233 +2446,254 @@ fun FloatingBottomBar(
                 else -> false
             }
         }
-        val indicatorPos = remember { Animatable(selectedPos.coerceAtLeast(0).toFloat()) }
-        // 按住拖动时指示胶囊实时跟手（液态拖拽）：dragTarget 是手指换算出的连续
-        // 条目位置（格为单位），用硬弹簧追赶产生速度拉伸；松手结算后由
-        // selectedPos 的弹簧落到目标条目，取消/滑出则弹回原选中位。
-        // 拖动目标只写不读（组合期不读它）：手指每动一次只更新这个浮点状态，
-        // 不触发整栏重组；追赶弹簧由下方单个协程按帧积分，不再每次移动都
-        // 重启 animateTo（重启会清速度、跳帧，是拖动卡顿主因）。
-        val dragTarget = remember { mutableFloatStateOf(Float.NaN) }
-        var dragging by remember { mutableStateOf(false) }
-        // 拖动速度拉伸量，绘制层读取；非拖动时由落位弹簧速度在绘制层现算。
-        val dragStretch = remember { mutableFloatStateOf(0f) }
-        val barScope = rememberCoroutineScope()
-        // bottomBarSwipeSelect 的 pointerInput 只以 itemCount 为 key，回调里
-        // 直接捕获的 selectedPos/primaryItems 是首次组合的陈旧值：先点按切过
-        // 页、再滑动松手时，结算会拿旧选中位判断，指示胶囊就卡在半路。
-        // 一律经 rememberUpdatedState 读最新值（settleItem 同理已是此法）。
-        val selectedPosNow by rememberUpdatedState(selectedPos)
         val primaryItemsNow by rememberUpdatedState(primaryItems)
-        // 松手结算动画的 Job：结算完再核对一次真实选中位，兜住激活被门控
-        // （如搜索面板盖住时点按空转）导致预期落点与真实选中位不一致的情况。
-        val settleJob = remember { mutableStateOf<Job?>(null) }
-        LaunchedEffect(selectedPos) {
-            if (selectedPos >= 0 && !dragging) {
-                indicatorPos.animateTo(
-                    selectedPos.toFloat(),
-                    spring(dampingRatio = 0.72f, stiffness = 300f),
-                )
+
+        ScaledBarDensity(barScale) {
+            val density = LocalDensity.current
+            val layoutDirection = LocalLayoutDirection.current
+            val contentInsetPx = with(density) { 6.dp.toPx() }
+            val indicatorInsetPx = with(density) { 4.dp.toPx() }
+            val barWidthState = remember { mutableIntStateOf(0) }
+            val pressedIndexState = remember { mutableIntStateOf(-1) }
+            val dragging = remember { mutableStateOf(false) }
+            var settleGeneration by remember { mutableIntStateOf(0) }
+
+            val scope = rememberCoroutineScope()
+            val left = remember { Animatable(0f) }
+            val right = remember { Animatable(0f) }
+
+            fun animateIndicator(
+                newLeft: Float,
+                newRight: Float,
+                leftSpring: SpringSpec<Float> = GlassMotion.edgeSpring(newLeft <= left.value),
+                rightSpring: SpringSpec<Float> = GlassMotion.edgeSpring(newLeft > left.value),
+            ) {
+                if (left.targetValue == newLeft && right.targetValue == newRight) return
+                scope.launch { left.animateTo(newLeft, leftSpring) }
+                scope.launch { right.animateTo(newRight, rightSpring) }
             }
-        }
-        LaunchedEffect(dragging) {
-            if (!dragging) return@LaunchedEffect
-            // 与原硬弹簧同参数（stiffness 1500、阻尼比 0.9）半隐式积分，
-            // 速度连续保留，拉伸手感不变；snapTo 只通知绘制层读数。
-            var pos = indicatorPos.value
-            var vel = indicatorPos.velocity
-            var lastNanos = withFrameNanos { it }
-            while (true) {
-                val now = withFrameNanos { it }
-                val dt = ((now - lastNanos) / 1_000_000_000f).coerceIn(0.001f, 0.05f)
-                lastNanos = now
-                val target = dragTarget.floatValue
-                // 松手后 dragging 已翻 false：本协程取消是异步的，残帧若再
-                // snapTo 会把刚启动的结算 animateTo 顶掉，胶囊卡在半路。
-                if (!dragging) break
-                if (!target.isNaN()) {
-                    val accel = 1500f * (target - pos) - 69.7f * vel
-                    vel += accel * dt
-                    pos += vel * dt
-                    dragStretch.floatValue = (abs(vel) * 0.10f).coerceAtMost(0.45f)
-                    indicatorPos.snapTo(pos)
+
+            // 单一权威落位协程（1:1 对齐官方 GlassNavigationBar）：
+            // 仅在非拖拽态同步选中位，彻底消除多协程竞态与松手闪现。
+            LaunchedEffect(selectedPos, settleGeneration, primaryItems.size, contentInsetPx, indicatorInsetPx) {
+                snapshotFlow { barWidthState.intValue }.collectLatest { currentBarWidth ->
+                    if (dragging.value) return@collectLatest
+                    if (selectedPos < 0 || primaryItems.isEmpty()) return@collectLatest
+                    val innerWidth = (currentBarWidth - contentInsetPx * 2f).coerceAtLeast(0f)
+                    if (innerWidth <= 0f) return@collectLatest
+                    val slotWidth = innerWidth / primaryItems.size
+                    val targetLeft = contentInsetPx + selectedPos * slotWidth
+                    val targetRight = targetLeft + slotWidth
+                    if (right.value <= left.value) {
+                        left.snapTo(targetLeft)
+                        right.snapTo(targetRight)
+                    } else {
+                        animateIndicator(targetLeft, targetRight)
+                    }
                 }
             }
-        }
-        // 结算兜底：拖动结束且结算动画跑完后，若胶囊位置与真实选中位对不上
-        // （激活被门控、或落点是非页签动作项），再弹簧归位到真实选中位。
-        LaunchedEffect(dragging) {
-            if (dragging) return@LaunchedEffect
-            settleJob.value?.join()
-            val pos = selectedPosNow
-            if (pos >= 0 && abs(indicatorPos.value - pos.toFloat()) > 0.01f) {
-                indicatorPos.animateTo(
-                    pos.toFloat(),
-                    spring(dampingRatio = 0.72f, stiffness = 300f),
-                )
-            }
-        }
-        val indicatorAlpha by animateFloatAsState(
-            targetValue = if (selectedPos >= 0 || dragging) 1f else 0f,
-            animationSpec = spring(dampingRatio = 0.85f, stiffness = 400f),
-            label = "indicatorAlpha",
-        )
-        // 液态按压：按下时整条胶囊朝手指胀大、松开弹簧回弹（iOS 标志性动作）。
-        // 只在 Initial pass 观察 down/up，不消费任何事件，条目 combinedClickable
-        // 与 bottomBarSwipeSelect 横滑照常结算。progress 同时喂给液态玻璃面板
-        // 增强折射/色散（见 liquidGlassPanel 的 pressProgress）。
-        var barPressed by remember { mutableStateOf(false) }
-        val barPressProgress by animateFloatAsState(
-            targetValue = if (barPressed) 1f else 0f,
-            animationSpec = spring(dampingRatio = 0.6f, stiffness = 400f),
-            label = "barPressProgress",
-        )
-        val barRow: @Composable () -> Unit = {
-          Box {
-            val indicatorStepPx = with(LocalDensity.current) { (itemWidth + 4.dp).toPx() }
+
+            val chipPressed by remember { derivedStateOf { pressedIndexState.intValue >= 0 } }
+            val indicatorAlpha by animateFloatAsState(
+                targetValue = if (selectedPos >= 0 || chipPressed) 1f else 0f,
+                animationSpec = GlassMotion.navContentFloat(),
+                label = "indicatorAlpha",
+            )
+            val indicatorScale by animateFloatAsState(
+                targetValue = if (chipPressed) {
+                    glassPressScale(with(density) { 44.dp.toPx() }, density.density)
+                } else {
+                    1f
+                },
+                animationSpec = if (chipPressed) GlassMotion.pressDown() else GlassMotion.pressUp(),
+                label = "indicatorPressScale",
+            )
+            val scheme = MiuixTheme.colorScheme
+            val restingFill = scheme.tertiaryContainer
+            val pressedFill = scheme.primary.copy(alpha = if (isDark) 0.30f else 0.20f)
+            val indicatorFill by animateColorAsState(
+                targetValue = if (chipPressed) pressedFill else restingFill,
+                animationSpec = if (chipPressed) GlassMotion.navPressEnter() else GlassMotion.navPressExit(),
+                label = "indicatorFill",
+            )
+
+            val capsuleShape = GlassShape(CornerSize(50), CornerSize(50), CornerSize(50), CornerSize(50))
+            val fallbackShape = RoundedCornerShape(50)
+
             Box(
                 Modifier
-                    // offset 用 lambda 版：位置状态只在布局阶段读，不进组合；
-                    // 宽度恒定、拉伸走 graphicsLayer scaleX（绕中心胀），
-                    // 拖动每帧零重组、零重排。
-                    .offset { IntOffset((indicatorStepPx * indicatorPos.value).roundToInt(), 0) }
-                    .width(itemWidth)
-                    .height(44.dp)
-                    .align(Alignment.CenterStart)
-                    .graphicsLayer {
-                        alpha = indicatorAlpha
-                    }
-                    .clip(RoundedCornerShape(50))
-                    // Miuix 规范底栏选中胶囊：无边框柔和强调容器填充
-                    .background(MiuixTheme.colorScheme.tertiaryContainer),
-            )
-            Row(
-                modifier = Modifier.bottomBarSwipeSelect(
-                    itemCount = primaryItems.size,
-                    onHoverChange = { swipeHover.value = it },
-                    onDragPosition = {
-                        dragTarget.floatValue = it
-                        if (!dragging) dragging = true
-                    },
-                    onDragEnd = { target ->
-                        dragTarget.floatValue = Float.NaN
-                        dragStretch.floatValue = 0f
-                        // 松手一律当场结算到预期落位，不再等 selectedPos 变化：
-                        // 落到搜索/发布等非页签项时 tab 不变（搜索只切回微博页），
-                        // selectedPos 不变则旧逻辑无人收尾，胶囊卡在拖动位置。
-                        // 预期落位：页签项→落点本身；搜索→微博项位置（激活会
-                        // 切回微博页）；其余动作项/取消/滑出→原选中位。真实选中
-                        // 位若与预期不符，结算兜底协程会再归位一次。
-                        val itemsNow = primaryItemsNow
-                        val settlePos = when (target?.let { itemsNow.getOrNull(it) }) {
-                            BottomBarItem.Feed, BottomBarItem.Messages,
-                            BottomBarItem.Profile -> target ?: selectedPosNow
-                            BottomBarItem.Search -> itemsNow.indexOf(BottomBarItem.Feed)
-                                .takeIf { it >= 0 } ?: selectedPosNow
-                            else -> selectedPosNow
-                        }
-                        if (settlePos >= 0) {
-                            settleJob.value = barScope.launch {
-                                indicatorPos.animateTo(
-                                    settlePos.toFloat(),
-                                    spring(dampingRatio = 0.72f, stiffness = 300f),
-                                )
+                    .padding(start = (sideMargin / barScale).dp)
+                    .height(54.dp)
+                    .glassPanel(
+                        backdrop = if (glassActive) backdrop else null,
+                        shape = capsuleShape,
+                        style = GlassDefaults.Style,
+                        alpha = 1f,
+                        material = GlassNavigationBarDefaults.material(),
+                        stroke = GlassNavigationBarDefaults.stroke(),
+                        shadow = GlassShadows.Float,
+                        shading = false,
+                        fallback = if (!glassActive) {
+                            Modifier
+                                .clip(fallbackShape)
+                                .background(scheme.surfaceContainer)
+                        } else {
+                            null
+                        },
+                    )
+                    .onSizeChanged { barWidthState.intValue = it.width }
+                    .pointerInput(primaryItems.size, contentInsetPx, layoutDirection) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            val count = primaryItemsNow.size
+                            val selectionWidth = size.width.toFloat()
+                            val innerWidth = selectionWidth - contentInsetPx * 2f
+                            if (count <= 0 || innerWidth <= 0f) return@awaitEachGesture
+
+                            val selectionSlotWidth = innerWidth / count
+                            fun logicalX(x: Float) =
+                                if (layoutDirection == LayoutDirection.Rtl) size.width - x else x
+                            fun indexAt(x: Float): Int =
+                                ((x - contentInsetPx) / selectionSlotWidth)
+                                    .toInt()
+                                    .coerceIn(0, count - 1)
+
+                            val downX = logicalX(down.position.x)
+                            var selectionX = downX
+                            var current = indexAt(downX)
+                            pressedIndexState.intValue = current
+                            dragging.value = true
+                            val pressedLeft = contentInsetPx + current * selectionSlotWidth
+                            animateIndicator(pressedLeft, pressedLeft + selectionSlotWidth)
+                            var grabOffset = Float.NaN
+                            try {
+                                while (true) {
+                                    val event = awaitPointerEvent()
+                                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                    if (change.isConsumed) break
+                                    if (!change.pressed) {
+                                        if (change.changedToUp()) {
+                                            val releaseDelta = change.position.x - change.previousPosition.x
+                                            selectionX += if (layoutDirection == LayoutDirection.Rtl) -releaseDelta else releaseDelta
+                                            val targetIndex = indexAt(selectionX)
+                                            primaryItemsNow.getOrNull(targetIndex)?.let { settleItem(it) }
+                                            change.consume()
+                                        }
+                                        break
+                                    }
+                                    val width = size.width.toFloat()
+                                    val chipW = ((width - contentInsetPx * 2f) / count).coerceAtLeast(0f)
+                                    val travelStart = indicatorInsetPx
+                                    val travelEnd = (width - indicatorInsetPx).coerceAtLeast(travelStart + chipW)
+                                    val maxLeft = (travelEnd - chipW).coerceAtLeast(travelStart)
+                                    val x = logicalX(change.position.x)
+                                    val pointerDelta = change.position.x - change.previousPosition.x
+                                    val delta = if (layoutDirection == LayoutDirection.Rtl) -pointerDelta else pointerDelta
+                                    selectionX += delta
+                                    if (grabOffset.isNaN()) {
+                                        if (abs(selectionX - downX) < viewConfiguration.touchSlop) {
+                                            pressedIndexState.intValue = indexAt(selectionX)
+                                            continue
+                                        }
+                                        grabOffset = downX - pressedLeft
+                                    }
+                                    val chipLeft = (x - grabOffset).coerceIn(travelStart, maxLeft)
+                                    val next = indexAt(selectionX)
+                                    val target = peaceNavDragTarget(
+                                        left = chipLeft,
+                                        width = chipW,
+                                        minLeft = travelStart,
+                                        maxRight = travelEnd,
+                                        delta = delta,
+                                        changedItem = next != current,
+                                    )
+                                    animateIndicator(target.left, target.right, target.leftSpring, target.rightSpring)
+                                    current = next
+                                    pressedIndexState.intValue = next
+                                    change.consume()
+                                }
+                            } finally {
+                                pressedIndexState.intValue = -1
+                                dragging.value = false
+                                settleGeneration++
                             }
                         }
-                        dragging = false
                     },
-                    onActivate = { index ->
-                        // 与胶囊三项各自的 onClick 一一对应，滑停松手与点按完全相同。
-                        primaryItemsNow.getOrNull(index)?.let { settleItem(it) }
-                    },
-                ),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                contentAlignment = Alignment.Center,
             ) {
-                // 胶囊内为横栏栏位（默认消息/微博/搜索）；tab 值仍沿用
-                // 0=微博 / 1=消息 / 2=我，只换视觉顺序，避免影响 nav.mainTab 的持久化语义。
-                // 纯图标不带文字（FloatingTabItem 的 label 只作无障碍描述）。
-                primaryItems.forEachIndexed { index, item ->
-                    val selected = when (item) {
-                        BottomBarItem.Feed -> tab == 0
-                        BottomBarItem.Messages -> tab == 1
-                        BottomBarItem.Profile -> tab == 2
-                        else -> false
-                    }
-                    FloatingTabItem(
-                        selected = selected,
-                        onClick = { onItem(item) },
-                        icon = bottomBarItemIcon(item, selected = false),
-                        selectedIcon = bottomBarItemIcon(item, selected = true),
-                        label = item.label,
-                        itemWidth = itemWidth,
-                        showDot = item == BottomBarItem.Messages && messagesDot,
-                        badgeCount = if (item == BottomBarItem.Profile) profileBadgeCount else 0,
-                        highlightOverride = swipeHover.value?.let { it == index },
-                        modifier = Modifier.testTag("bottom_tab_${item.key}"),
-                    )
-                }
-            }
-          }
-        }
-        ScaledBarDensity(barScale) {
-            if (systemGlass) {
-                // 高度与原 FloatingNavigationBar 对齐：条目行高 52dp 即胶囊高，
-                // 不再上下各加 6dp 内边距（真机反馈系统玻璃模式底栏变粗一圈）。
+                // 指示胶囊：完全对齐官方 GlassNavigationIndicator（无边框柔和填充 + 按压轻收 + 边界挤压）
                 Box(
                     Modifier
-                        .padding(start = (sideMargin / barScale).dp)
-                        .height(52.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                  // 内层 Box 与胶囊同尺寸：按压观察与胀大缩放都套它，
-                  // graphicsLayer 不改布局，边距计算不受影响。
-                  Box(
-                    Modifier
-                        .observePress { barPressed = it }
+                        .matchParentSize()
+                        .padding(vertical = 5.dp)
+                        .layout { measurable, constraints ->
+                            val bounds = if (right.value <= left.value && selectedPos >= 0 && primaryItems.isNotEmpty()) {
+                                val inner = (constraints.maxWidth - contentInsetPx * 2f).coerceAtLeast(0f)
+                                val slotW = inner / primaryItems.size
+                                val tLeft = contentInsetPx + selectedPos * slotW
+                                peaceNavIndicatorBounds(
+                                    tLeft,
+                                    tLeft + slotW,
+                                    constraints.maxWidth.toFloat(),
+                                    indicatorInsetPx,
+                                )
+                            } else {
+                                peaceNavIndicatorBounds(
+                                    left.value,
+                                    right.value,
+                                    constraints.maxWidth.toFloat(),
+                                    indicatorInsetPx,
+                                )
+                            }
+                            val start = bounds.x.fastRoundToInt()
+                            val width = (bounds.y.fastRoundToInt() - start).coerceAtLeast(0)
+                            val placeable = measurable.measure(
+                                constraints.copy(minWidth = width, maxWidth = width),
+                            )
+                            layout(constraints.maxWidth, placeable.height) {
+                                placeable.placeRelative(IntOffset(start, 0))
+                            }
+                        }
                         .graphicsLayer {
-                            val scale = 1f + 0.04f * barPressProgress
-                            scaleX = scale
-                            scaleY = scale
-                        },
-                  ) {
-                    SystemGlassBackground(
-                        cornerRadius = 50.dp,
-                        isDark = isDark,
-                        label = "bottom_capsule",
-                        fallback = if (glassActive) {
-                            Modifier.coolBarGlassPanel(
-                                backdrop, isDark, 50.dp,
-                                pressProgress = barPressProgress,
-                            )
-                        } else {
-                            Modifier.background(
-                                MiuixTheme.colorScheme.surfaceContainer
-                                    .copy(alpha = App.settings.barGlassAlpha),
-                                RoundedCornerShape(50),
-                            )
-                        },
-                        modifier = Modifier.matchParentSize(),
-                        onFailure = { systemGlassFailed = true },
-                    )
-                    Box(Modifier.padding(horizontal = 6.dp)) { barRow() }
-                  }
+                            alpha = indicatorAlpha
+                            scaleX = indicatorScale
+                            scaleY = indicatorScale
+                        }
+                        .clip(CircleShape)
+                        .background(indicatorFill),
+                )
+
+                Row(
+                    modifier = Modifier.padding(horizontal = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val pressedIndexProvider = remember { { pressedIndexState.intValue } }
+                    primaryItems.forEachIndexed { index, item ->
+                        val selected = when (item) {
+                            BottomBarItem.Feed -> tab == 0
+                            BottomBarItem.Messages -> tab == 1
+                            BottomBarItem.Profile -> tab == 2
+                            else -> false
+                        }
+                        FloatingTabItem(
+                            selected = selected,
+                            pressedIndexProvider = pressedIndexProvider,
+                            position = index,
+                            onClick = { onItem(item) },
+                            icon = bottomBarItemIcon(item, selected = false),
+                            selectedIcon = bottomBarItemIcon(item, selected = true),
+                            label = item.label,
+                            itemWidth = itemWidth,
+                            showDot = item == BottomBarItem.Messages && messagesDot,
+                            badgeCount = if (item == BottomBarItem.Profile) profileBadgeCount else 0,
+                            modifier = Modifier.testTag("bottom_tab_${item.key}"),
+                        )
+                    }
                 }
-            } else {
-                FloatingNavigationBar(
-                    horizontalOutSidePadding = (sideMargin / barScale).dp,
-                    shadowElevation = FloatingNavigationBarDefaults.ShadowElevation,
-                    modifier = Modifier
-                        .border(0.5.dp, MiuixTheme.colorScheme.outline, RoundedCornerShape(50)),
-                    color = MiuixTheme.colorScheme.surfaceContainer,
-                    horizontalAlignment = Alignment.Start,
-                    defaultWindowInsetsPadding = false,
-                ) { barRow() }
             }
         }
-        // 展开钮：占据原「我的」圆钮的位置（同尺寸、同玻璃材质），
-        // 点按展开/收回上方的悬浮竖列（刷新 / 发布 / 我的）；展开状态由外层持有，不自动收回。
-        // 右边距与胶囊左边距同为 sideMargin（放大时一起让出空间），圆钮本体在缩放密度里长大/缩小。
+
+        // 右下展开圆钮：与底栏胶囊统一使用 Miuix 官方玻璃材质与按压反馈
         Box(
             Modifier
                 .align(Alignment.CenterEnd)
@@ -2691,183 +2715,64 @@ fun FloatingBottomBar(
 }
 
 /**
- * 按压观察（液态按压动画用）：只在 Initial pass 看 down/up/cancel 并回调，
- * 不消费任何事件——子级 combinedClickable 与 bottomBarSwipeSelect 横滑
- * 照常结算。多指时等所有手指抬起才报松开；手势取消走 finally 复位。
- */
-internal fun Modifier.observePress(onPressedChange: (Boolean) -> Unit): Modifier =
-    pointerInput(Unit) {
-        awaitEachGesture {
-            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-            onPressedChange(true)
-            try {
-                while (true) {
-                    val event = awaitPointerEvent(PointerEventPass.Initial)
-                    if (event.changes.none { it.pressed }) break
-                }
-            } finally {
-                onPressedChange(false)
-            }
-        }
-    }
-
-/**
- * 底栏条目行横滑选择（v1.99）：在 Initial pass 观察手势——普通点按一概不碰（不消费
- * 任何变化），条目自身的 combinedClickable 照常结算；一旦横向位移过 touch slop 且
- * 横向占优，本手势接管：后续变化全部在 Initial pass 消费（条目的待发 click 会因
- * up 被消费而自行取消，一次手势只结算一次），手指下条目经 [onHoverChange] 实时
- * 高亮；抬手时落点仍在某条目内才以该条目 [onActivate] 结算，落在条目间隙、行外
- * 或纵向滑出条目行都不动作。快速甩动不看速度、只按最终落点结算。
- *
- * 条目几何与行内排布同源：每项等宽，项间 [itemGap] 间隔（与 Row 的 spacedBy 一致）。
- */
-private fun Modifier.bottomBarSwipeSelect(
-    itemCount: Int,
-    itemGap: Dp = 4.dp,
-    onHoverChange: (Int?) -> Unit,
-    // 拖动中手指的连续条目位置（格为单位，钳在首尾条目中心之间），指示胶囊跟手用。
-    onDragPosition: (Float) -> Unit = {},
-    // 拖动结束：参数为落点条目序号，null 表示取消/滑出需弹回原选中位。
-    onDragEnd: (Int?) -> Unit = {},
-    onActivate: (Int) -> Unit,
-): Modifier = pointerInput(itemCount) {
-    val gapPx = itemGap.toPx()
-    // 位置 → 条目序号：x 落在某条目的横向区间且 y 仍在行高内才算中；
-    // 间隙与行外一律 null（不高亮、不结算）。
-    fun itemIndexAt(position: Offset, width: Int, height: Int): Int? {
-        if (position.x < 0f || position.x > width || position.y < 0f || position.y > height) {
-            return null
-        }
-        val itemWidth = (width - gapPx * (itemCount - 1)) / itemCount
-        if (itemWidth <= 0f) return null
-        for (index in 0 until itemCount) {
-            val start = index * (itemWidth + gapPx)
-            if (position.x >= start && position.x <= start + itemWidth) return index
-        }
-        return null
-    }
-    // 手指 x → 连续条目位置：条目中心为整数格，钳在首尾中心之间。
-    fun dragPositionAt(position: Offset, width: Int): Float {
-        val itemWidth = (width - gapPx * (itemCount - 1)) / itemCount
-        if (itemWidth <= 0f || itemCount <= 1) return 0f
-        return ((position.x - itemWidth / 2f) / (itemWidth + gapPx))
-            .coerceIn(0f, (itemCount - 1).toFloat())
-    }
-    awaitEachGesture {
-        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-        var dragging = false
-        var dragEnded = false
-        var hover: Int? = null
-        while (true) {
-            val event = awaitPointerEvent(PointerEventPass.Initial)
-            val change = event.changes.firstOrNull { it.id == down.id } ?: break
-            if (!change.pressed) {
-                if (dragging) {
-                    change.consume()
-                    val target = itemIndexAt(change.position, size.width, size.height)
-                    if (hover != null) onHoverChange(null)
-                    dragEnded = true
-                    onDragEnd(target)
-                    if (target != null) onActivate(target)
-                }
-                break
-            }
-            if (!dragging) {
-                val dx = change.position.x - down.position.x
-                val dy = change.position.y - down.position.y
-                if (abs(dx) > viewConfiguration.touchSlop && abs(dx) > abs(dy)) {
-                    dragging = true
-                    change.consume()
-                    hover = itemIndexAt(change.position, size.width, size.height)
-                    onHoverChange(hover)
-                    onDragPosition(dragPositionAt(change.position, size.width))
-                }
-                // 未过 slop 或纵向占优：什么都不消费，点按/其余手势照旧。
-            } else {
-                change.consume()
-                val next = itemIndexAt(change.position, size.width, size.height)
-                if (next != hover) {
-                    hover = next
-                    onHoverChange(next)
-                }
-                onDragPosition(dragPositionAt(change.position, size.width))
-            }
-        }
-        // 手势被系统取消等异常路径下高亮可能残留，统一清掉（正常抬手已在上面清过，幂等）。
-        if (hover != null) onHoverChange(null)
-        if (dragging && !dragEnded) onDragEnd(null)
-    }
-}
-
-/**
- * 悬浮底栏的普通 Tab 项（仅图标，文字只作无障碍描述）。自绘；未选色用
- * FloatingNavigationBarDefaults.UnselectedAlpha 的透明度约定。
+ * 悬浮底栏 Tab 项（对齐 Miuix 官方 `GlassNavigationBarItemContent`）：
+ * 取消非标 1.18x 果冻胀大，改用官方 `PressedAlpha = 0.6f` 按压反馈与 `GlassMotion.navContent()` 渐染色。
  */
 @Composable
 private fun FloatingTabItem(
     selected: Boolean,
+    pressedIndexProvider: () -> Int,
+    position: Int,
     onClick: () -> Unit,
-    onLongClick: (() -> Unit)? = null,
     icon: ImageVector,
     selectedIcon: ImageVector,
     label: String,
-    // 条目宽度：默认 64dp；横栏超过 3 项时由调用方等比收窄，胶囊总宽不变。
     itemWidth: Dp = 64.dp,
-    // 未读小红点（仅「消息」项用）：叠在图标右上角，不占布局、不改条目尺寸。
     showDot: Boolean = false,
-    // 未读数角标（「消息」被隐藏时转移到「我」项）：红色 +N，叠在图标右上角。
     badgeCount: Int = 0,
-    // 底栏横滑期间的视觉高亮覆盖（v1.99）：非 null 时图标/tint 按它画，
-    // 让用户预知松手会打开哪个；无障碍语义仍用真实的 selected，不受覆盖影响。
-    highlightOverride: Boolean? = null,
     modifier: Modifier = Modifier,
 ) {
     val colorScheme = MiuixTheme.colorScheme
-    val shownSelected = highlightOverride ?: selected
-    // 选中项图标与文字都按强调色（与顶栏分段一致，参考微信底栏选中即变色）。
-    // 底栏图标本身 HDR 增亮（不只是胶囊框）。
-    val tint = hdrBoost(
-        if (shownSelected) {
+    val isPressed by remember(position) {
+        derivedStateOf { pressedIndexProvider() == position }
+    }
+    val shownSelected = isPressed || selected
+    val tint by animateColorAsState(
+        targetValue = if (shownSelected) {
             colorScheme.primary
         } else {
             colorScheme.onSurface.copy(alpha = FloatingNavigationBarDefaults.UnselectedAlpha)
         },
-        colorScheme.background.luminance() < 0.5f,
+        animationSpec = GlassMotion.navContent(),
+        label = "tabTint",
     )
-    val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
-    // 按压胀大（液态感）：旧版收缩 0.90 点按瞬间切页几乎看不见，
-    // 改为朝手指胀到 1.18，松开弹簧回弹。
-    val pressScale = animateFloatAsState(
-        targetValue = if (pressed) 1.18f else 1f,
-        animationSpec = spring(dampingRatio = 0.55f, stiffness = 500f),
-        label = "tabPressScale",
+    val pressAlpha by animateFloatAsState(
+        targetValue = if (isPressed) GlassNavigationBarDefaults.PressedAlpha else 1f,
+        animationSpec = GlassMotion.navContentFloat(),
+        label = "tabPressAlpha",
     )
     Column(
         modifier
             .width(itemWidth)
-            .height(52.dp)
-            .graphicsLayer {
-                scaleX = pressScale.value
-                scaleY = pressScale.value
-            }
-            .combinedClickable(
-                interactionSource = interactionSource,
-                indication = null,
-                role = Role.Tab,
-                onClick = onClick,
-                onLongClick = onLongClick,
-            )
-            .semantics { this.selected = selected },
+            .height(54.dp)
+            .graphicsLayer { alpha = pressAlpha }
+            .semantics(mergeDescendants = true) {
+                role = Role.Tab
+                this.selected = selected
+                contentDescription = label
+                onClick {
+                    onClick()
+                    true
+                }
+            },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        // 底栏只留图标不留文字（用户 2026-11-29 定）；label 只作无障碍描述。
         Box {
             Image(
                 imageVector = if (shownSelected) selectedIcon else icon,
-                contentDescription = label,
-                modifier = Modifier.size(26.dp),
+                contentDescription = null,
+                modifier = Modifier.size(25.dp),
                 colorFilter = ColorFilter.tint(tint),
             )
             if (showDot) {
@@ -2933,19 +2838,42 @@ private fun ProfileCircleButton(
     val popupPositionProvider = remember(extraRightShiftPx) {
         profilePopupPositionProvider(extraRightShiftPx)
     }
-    val background = if (glassActive && backdrop != null) {
-        Modifier.coolBarGlassPanel(backdrop, isDark, 26.dp)
-    } else {
-        Modifier.background(colorScheme.surfaceContainer, CircleShape).border(0.5.dp, colorScheme.outline, CircleShape)
-    }
-    // 外层 Box 不裁剪：未读角标要探出圆钮右上角，裁剪只套在圆钮本体上。
-    Box(modifier = modifier.size(52.dp)) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) glassPressScale(with(density) { 54.dp.toPx() }, density.density) else 1f,
+        animationSpec = if (pressed) GlassMotion.pressDown() else GlassMotion.pressUp(),
+        label = "profileCirclePressScale",
+    )
+    val effectiveGlass = glassActive && backdrop != null && isRuntimeShaderSupported()
+    // 外层 Box 不裁剪：未读角标要探出圆钮右上角，玻璃与按压缩放套在圆钮本体上。
+    Box(modifier = modifier.size(54.dp)) {
     Box(
         modifier = Modifier
-            .size(52.dp)
-            .clip(CircleShape)
+            .size(54.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .glassPanel(
+                backdrop = if (effectiveGlass) backdrop else null,
+                shape = GlassShape(27.dp),
+                style = GlassDefaults.Style,
+                alpha = 1f,
+                material = GlassNavigationBarDefaults.material(),
+                stroke = GlassNavigationBarDefaults.stroke(),
+                shadow = GlassShadows.Float,
+                shading = false,
+                fallback = if (!effectiveGlass) {
+                    Modifier
+                        .clip(CircleShape)
+                        .background(colorScheme.surfaceContainer)
+                } else {
+                    null
+                },
+            )
             .combinedClickable(
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = interactionSource,
                 indication = null,
                 role = Role.Tab,
                 onLongClick = if (overflowMenu == null) null else {
@@ -2956,14 +2884,6 @@ private fun ProfileCircleButton(
             .semantics { this.selected = selected },
         contentAlignment = Alignment.Center,
     ) {
-        // 背景单独一层，透明度滑杆只淡玻璃、不淡图标（v2.32）。
-        SystemGlassBackground(
-            cornerRadius = 26.dp,
-            isDark = isDark,
-            label = "bottom_profile_circle",
-            fallback = background,
-            modifier = Modifier.matchParentSize(),
-        )
         if (!avatarUrl.isNullOrBlank()) {
             val ringModifier = if (selected) {
                 Modifier.border(1.5.dp, colorScheme.onSurface, CircleShape)
@@ -3020,30 +2940,47 @@ private fun ExpandCircleButton(
     onLongClick: () -> Unit = {},
     glassActive: Boolean,
     backdrop: LayerBackdrop?,
-    isDark: Boolean,
+    @Suppress("UNUSED_PARAMETER") isDark: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val colorScheme = MiuixTheme.colorScheme
-    // 按压胀大 1.12 + 液态折射增强，与底栏胶囊同一套液态按压。
+    val density = LocalDensity.current
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
-    val pressProgress by animateFloatAsState(
-        targetValue = if (pressed) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.6f, stiffness = 400f),
-        label = "expandPressProgress",
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) glassPressScale(with(density) { 54.dp.toPx() }, density.density) else 1f,
+        animationSpec = if (pressed) GlassMotion.pressDown() else GlassMotion.pressUp(),
+        label = "expandPressScale",
     )
-    val background = Modifier
-        .background(colorScheme.surfaceContainer, CircleShape)
-        .border(0.5.dp, colorScheme.outline, CircleShape)
+    val contentAlpha by animateFloatAsState(
+        targetValue = if (pressed) GlassTopAppBarDefaults.PressedContentAlpha else 1f,
+        animationSpec = if (pressed) GlassMotion.pressDown() else GlassMotion.pressUp(),
+        label = "expandPressAlpha",
+    )
     Box(
         modifier = modifier
-            .size(52.dp)
+            .size(54.dp)
             .graphicsLayer {
-                val scale = 1f - 0.04f * pressProgress
                 scaleX = scale
                 scaleY = scale
             }
-            .clip(CircleShape)
+            .glassPanel(
+                backdrop = if (glassActive) backdrop else null,
+                shape = GlassShape(27.dp),
+                style = GlassDefaults.Style,
+                alpha = 1f,
+                material = GlassNavigationBarDefaults.material(),
+                stroke = GlassNavigationBarDefaults.stroke(),
+                shadow = GlassShadows.Float,
+                shading = false,
+                fallback = if (!glassActive) {
+                    Modifier
+                        .clip(CircleShape)
+                        .background(colorScheme.surfaceContainer)
+                } else {
+                    null
+                },
+            )
             .combinedClickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -3053,18 +2990,15 @@ private fun ExpandCircleButton(
             ),
         contentAlignment = Alignment.Center,
     ) {
-        SystemGlassBackground(
-            cornerRadius = 26.dp,
-            isDark = isDark,
-            label = "bottom_expand_circle",
-            fallback = background,
-            modifier = Modifier.matchParentSize(),
-        )
         Image(
             imageVector = if (expanded) MiuixIcons.ExpandMore else MiuixIcons.ExpandLess,
             contentDescription = if (expanded) "收起" else "展开",
-            modifier = Modifier.size(26.dp),
-            colorFilter = ColorFilter.tint(hdrBoost(colorScheme.onSurface.copy(alpha = FloatingNavigationBarDefaults.UnselectedAlpha), colorScheme.background.luminance() < 0.5f)),
+            modifier = Modifier
+                .size(25.dp)
+                .graphicsLayer { alpha = contentAlpha },
+            colorFilter = ColorFilter.tint(
+                colorScheme.onSurface.copy(alpha = FloatingNavigationBarDefaults.UnselectedAlpha),
+            ),
         )
     }
 }
@@ -3110,37 +3044,61 @@ private fun GlassCircleButton(
 ) {
     val backdrop = LocalBackdrop.current
     val colorScheme = MiuixTheme.colorScheme
-    val glassActive = blurEffectsEnabled() && backdrop != null
-    val isDark = colorScheme.background.luminance() < 0.5f
-    val background = if (glassActive && backdrop != null) {
-        Modifier.coolBarGlassPanel(backdrop, isDark, 26.dp)
-    } else {
-        Modifier.background(colorScheme.surfaceContainer, CircleShape).border(0.5.dp, colorScheme.outline, CircleShape)
-    }
+    val density = LocalDensity.current
+    val glassActive = blurEffectsEnabled() && backdrop != null && isRuntimeShaderSupported()
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) glassPressScale(with(density) { 54.dp.toPx() }, density.density) else 1f,
+        animationSpec = if (pressed) GlassMotion.pressDown() else GlassMotion.pressUp(),
+        label = "verticalCirclePressScale",
+    )
+    val contentAlpha by animateFloatAsState(
+        targetValue = if (pressed) GlassTopAppBarDefaults.PressedContentAlpha else 1f,
+        animationSpec = if (pressed) GlassMotion.pressDown() else GlassMotion.pressUp(),
+        label = "verticalCirclePressAlpha",
+    )
     Box(
         modifier = modifier
-            .size(52.dp)
-            .clip(CircleShape)
+            .size(54.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .glassPanel(
+                backdrop = if (glassActive) backdrop else null,
+                shape = GlassShape(27.dp),
+                style = GlassDefaults.Style,
+                alpha = 1f,
+                material = GlassNavigationBarDefaults.material(),
+                stroke = GlassNavigationBarDefaults.stroke(),
+                shadow = GlassShadows.Float,
+                shading = false,
+                fallback = if (!glassActive) {
+                    Modifier
+                        .clip(CircleShape)
+                        .background(colorScheme.surfaceContainer)
+                } else {
+                    null
+                },
+            )
             .clickable(
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = interactionSource,
                 indication = null,
                 role = Role.Button,
                 onClick = onClick,
             ),
         contentAlignment = Alignment.Center,
     ) {
-        SystemGlassBackground(
-            cornerRadius = 26.dp,
-            isDark = isDark,
-            label = "bottom_vertical_circle",
-            fallback = background,
-            modifier = Modifier.matchParentSize(),
-        )
         Image(
             imageVector = icon,
             contentDescription = contentDescription,
-            modifier = iconModifier.size(26.dp),
-            colorFilter = ColorFilter.tint(hdrBoost(colorScheme.onSurface.copy(alpha = FloatingNavigationBarDefaults.UnselectedAlpha), colorScheme.background.luminance() < 0.5f)),
+            modifier = iconModifier
+                .size(25.dp)
+                .graphicsLayer { alpha = contentAlpha },
+            colorFilter = ColorFilter.tint(
+                colorScheme.onSurface.copy(alpha = FloatingNavigationBarDefaults.UnselectedAlpha),
+            ),
         )
     }
 }

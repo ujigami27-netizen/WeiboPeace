@@ -177,8 +177,8 @@ private fun Modifier.softGlassCapsule(radius: Dp): Modifier {
         this.glassPanel(
             backdrop = backdrop,
             shape = GlassShape(radius),
-            style = GlassDefaults.style(isDark),
-            alpha = App.settings.barGlassAlpha,
+            style = GlassDefaults.Style,
+            alpha = 1f,
             material = GlassMaterials.puredThinGlass(isDark),
             stroke = GlassEdgeStrokes.forTheme(isDark),
             shadow = null,

@@ -164,6 +164,8 @@ import top.yukonga.miuix.kmp.icon.extended.Ok
 import top.yukonga.miuix.kmp.icon.extended.Search
 import top.yukonga.miuix.kmp.icon.extended.Undo
 import top.yukonga.miuix.kmp.preference.ArrowPreference
+import top.yukonga.miuix.kmp.glass.GlassMotion
+import top.yukonga.miuix.kmp.glass.glassPressScale
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
@@ -562,18 +564,24 @@ private fun ProfileMoreAction(
                 if (canManage) {
                     add(
                         DropdownEntry(
-                            items = listOf(
-                                DropdownItem(
-                                    text = "举报",
-                                    onClick = {
-                                        nav.push(Route.Web(reportUrl(uid), "举报"))
-                                    },
-                                ),
-                                DropdownItem(
-                                    text = "加入黑名单",
-                                    onClick = { blockOpen = true },
-                                ),
-                            ),
+                            items = buildList {
+                                if (PeacePolicy.isWritable()) {
+                                    add(
+                                        DropdownItem(
+                                            text = "举报",
+                                            onClick = {
+                                                nav.push(Route.Web(reportUrl(uid), "举报"))
+                                            },
+                                        ),
+                                    )
+                                }
+                                add(
+                                    DropdownItem(
+                                        text = "加入黑名单",
+                                        onClick = { blockOpen = true },
+                                    ),
+                                )
+                            },
                         )
                     )
                 }
@@ -1441,26 +1449,30 @@ private fun FollowCapsule(text: String, onClick: () -> Unit, modifier: Modifier 
     val pressed by interactionSource.collectIsPressedAsState()
     // Miuix 没有 HighlightedIconButtonDefaults 的按压弹簧/填充常量，以下数值按原视觉近似：
     // 按压缩放 0.94、填充提亮 0.12、内容提亮 0.15、填充不透明度 0.85、边缘停点 0.75。
-    val press by animateFloatAsState(
-        targetValue = if (pressed) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.6f, stiffness = 900f),
-        label = "followPress",
+    val density = LocalDensity.current
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) glassPressScale(with(density) { 36.dp.toPx() }, density.density) else 1f,
+        animationSpec = if (pressed) GlassMotion.pressDown() else GlassMotion.pressUp(),
+        label = "followPressScale",
     )
-    val brighten = 0.12f * press
-    val capsuleShape = remember { RoundedCornerShape(50) }
-    val fillCenter = if (isDark) scheme.surfaceContainerHigh else scheme.surfaceContainer
-    val fillEdge = if (isDark) scheme.surfaceContainer else scheme.surfaceContainerHigh
+    val contentAlpha by animateFloatAsState(
+        targetValue = if (pressed) 0.6f else 1f,
+        animationSpec = if (pressed) GlassMotion.pressDown() else GlassMotion.pressUp(),
+        label = "followPressAlpha",
+    )
     val backdrop = LocalBackdrop.current
-    val liquid = liquidGlassActive(LocalLiquidBackdrop.current)
     Box(
         modifier = modifier
             .height(36.dp)
             .graphicsLayer {
-                val scale = 1f - (1f - 0.94f) * press
                 scaleX = scale
                 scaleY = scale
             }
-            .clip(capsuleShape)
+            .coolBarGlassPanel(
+                backdrop = if (blurEffectsEnabled()) backdrop else null,
+                isDark = isDark,
+                cornerRadius = 18.dp,
+            )
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -1469,38 +1481,15 @@ private fun FollowCapsule(text: String, onClick: () -> Unit, modifier: Modifier 
             ),
         contentAlignment = Alignment.Center,
     ) {
-        // 液态开走折射、高透开走系统玻璃、都关保持原径向填充+描边，参数不变。
-        SystemGlassBackground(
-            cornerRadius = 18.dp,
-            isDark = isDark,
-            label = "follow_capsule",
-            fallback = if (liquid && backdrop != null) {
-                Modifier.coolBarGlassPanel(backdrop, isDark, 18.dp, pressProgress = press)
-            } else {
-                Modifier
-                    .drawBehind {
-                        drawRect(
-                            Brush.radialGradient(
-                                colorStops = arrayOf(
-                                    0f to lerp(fillCenter, Color.White, brighten).copy(alpha = 0.85f),
-                                    0.75f to lerp(fillEdge, Color.White, brighten).copy(alpha = 0.85f),
-                                ),
-                                center = center,
-                                radius = size.maxDimension / 2f,
-                            ),
-                        )
-                    }
-                    .border(1.dp, scheme.outline.copy(alpha = 0.5f), capsuleShape)
-            },
-            modifier = Modifier.matchParentSize(),
-        )
         Text(
             text,
             fontSize = 13.sp,
             fontWeight = FontWeight.Medium,
-            color = lerp(scheme.onBackground, Color.White, 0.15f * press),
+            color = scheme.onBackground,
             maxLines = 1,
-            modifier = Modifier.padding(horizontal = 16.dp),
+            modifier = Modifier
+                .padding(horizontal = 16.dp)
+                .graphicsLayer { alpha = contentAlpha },
         )
     }
 }
