@@ -86,6 +86,7 @@ import coil3.compose.AsyncImage
 import com.kyant.backdrop.backdrops.layerBackdrop as kyantLayerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop as rememberKyantLayerBackdrop
 import com.mibo.app.App
+import com.mibo.app.peace.PeacePolicy
 import com.mibo.app.data.Comment
 import com.mibo.app.data.CommentBadge
 import com.mibo.app.data.CommentSort
@@ -766,22 +767,24 @@ fun DetailScreen(nav: NavState, id: String, mid: String, readOnly: Boolean = fal
                         .align(Alignment.BottomCenter)
                         .padding(bottom = navBottomPadding() + 8.dp),
                 ) {
-                    DetailFloatingToolbarItem(
-                        icon = MiboIcons.Repost,
-                        count = fmtCount(current?.reposts ?: 0),
-                        contentDescription = "转发",
-                        onClick = { repostDialog = true },
-                        modifier = Modifier.testTag("detail_repost"),
-                        enabled = !readOnly,
-                    )
-                    DetailFloatingToolbarItem(
-                        icon = MiboIcons.Comment,
-                        count = fmtCount(current?.comments ?: 0),
-                        contentDescription = "评论",
-                        onClick = { commentDialog = true },
-                        modifier = Modifier.testTag("detail_comment"),
-                        enabled = !readOnly,
-                    )
+                    if (PeacePolicy.isWritable()) {
+                        DetailFloatingToolbarItem(
+                            icon = MiboIcons.Repost,
+                            count = fmtCount(current?.reposts ?: 0),
+                            contentDescription = "转发",
+                            onClick = { repostDialog = true },
+                            modifier = Modifier.testTag("detail_repost"),
+                            enabled = !readOnly,
+                        )
+                        DetailFloatingToolbarItem(
+                            icon = MiboIcons.Comment,
+                            count = fmtCount(current?.comments ?: 0),
+                            contentDescription = "评论",
+                            onClick = { commentDialog = true },
+                            modifier = Modifier.testTag("detail_comment"),
+                            enabled = !readOnly,
+                        )
+                    }
                     DetailFloatingToolbarItem(
                         icon = if (currentFavorited) MiboIcons.StarFill else MiboIcons.Star,
                         count = "",
@@ -1118,8 +1121,9 @@ internal fun CommentMoreButton(
 
     val entries = buildList {
         add(CommentMenuEntry("复制", MiuixIcons.Copy, true, ::copyText))
-        add(CommentMenuEntry("转发", MiuixIcons.Forward, !readOnly, onRepost))
-        add(CommentMenuEntry("投诉", MiuixIcons.Report, true, onReport))
+        if (PeacePolicy.isWritable()) {
+            add(CommentMenuEntry("转发", MiuixIcons.Forward, !readOnly, onRepost))
+        }
         add(CommentMenuEntry("回复", MiuixIcons.Reply, !readOnly, onReply))
         if (mine) {
             add(CommentMenuEntry("删除", MiuixIcons.Delete, true) {
@@ -1491,7 +1495,7 @@ private fun CommentCard(
     }
     body()
 
-    replyTarget?.let { target ->
+    replyTarget?.takeIf { PeacePolicy.isWritable() }?.let { target ->
         ComposerBottomSheet(
             title = "回复 @${target.user?.name.orEmpty()}",
             hint = "写回复",

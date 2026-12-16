@@ -1,7 +1,5 @@
 package com.mibo.app.data
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
@@ -33,44 +31,6 @@ import kotlin.coroutines.coroutineContext
 
 /** 自动检查的节流窗口：启动时距上次检查不到这个间隔就跳过，免得每次冷启动都打一次接口。 */
 const val UpdateCheckInterval = 12 * 60 * 60 * 1000L
-
-/** 网盘更新通道：139 云盘分享，域名与分享 ID 分段存、地址拼出来。换分享时只改这几处，更新弹窗与设置页共用。 */
-const val UpdateCloudShareHost = "yun.139.com"
-const val UpdateCloudShareId = "2yA8PAXipxu83"
-const val UpdateCloudShareCode = "21yb"
-val UpdateCloudShareUrl: String
-    get() = "https://$UpdateCloudShareHost/shareweb/#/w/i/$UpdateCloudShareId"
-
-/** 夸克网盘更新通道：与 139 云盘并列的第二个网盘渠道，同样分段存、地址拼出来，落点与 139 一一对应。 */
-const val UpdateQuarkShareHost = "pan.quark.cn"
-const val UpdateQuarkShareId = "b578051889b8"
-const val UpdateQuarkShareCode = "mibo"
-val UpdateQuarkShareUrl: String
-    get() = "https://$UpdateQuarkShareHost/s/$UpdateQuarkShareId"
-
-/**
- * 点「139网盘更新」的统一行为（更新弹窗与设置页共用，用户 2026-11-30 令）：
- * 先把提取码复制到剪贴板并提示，再跳系统浏览器打开分享页，用户到了页面直接粘贴即可。
- */
-fun openCloudShareUpdate(context: Context) =
-    openShareUpdate(context, UpdateCloudShareCode, UpdateCloudShareUrl)
-
-/** 点夸克网盘更新：与 139 渠道同一套行为，只是换成夸克的提取码与分享页。 */
-fun openQuarkShareUpdate(context: Context) =
-    openShareUpdate(context, UpdateQuarkShareCode, UpdateQuarkShareUrl)
-
-private fun openShareUpdate(context: Context, code: String, url: String) {
-    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-    clipboard?.setPrimaryClip(ClipData.newPlainText("code", code))
-    App.toast("提取码已复制")
-    runCatching {
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        context.startActivity(intent)
-    }.onFailure {
-        App.toast("没有可用的浏览器")
-    }
-}
 
 /**
  * GitHub 加速镜像前缀（公开数据专用，不带任何凭据）。GitHub 在部分网络上连不上、被限流，
@@ -115,7 +75,7 @@ data class UpdateInfo(
  * pre-release，而本项目的日常版本全是 `-pre`，所以自己拉列表按版本号挑最大的一个。
  */
 object Updater {
-    private const val ReleasesUrl = "https://api.github.com/repos/asoluya/mibo/releases?per_page=100"
+    internal const val ReleasesUrl = "https://api.github.com/repos/ujigami27-netizen/WeiboPeace/releases?per_page=100"
 
     /** 上一次成功拿到的列表和它的 ETag，见 [fetchReleases]。 */
     private const val CachePrefs = "updater"
@@ -160,7 +120,7 @@ object Updater {
         val request = Request.Builder()
             .url(ReleasesUrl)
             .header("Accept", "application/vnd.github+json")
-            .header("User-Agent", "Mibo-Android")
+            .header("User-Agent", "WeiboPeace-Android")
             .apply { if (!etag.isNullOrBlank()) header("If-None-Match", etag) }
             .build()
         return try {
@@ -204,7 +164,7 @@ object Updater {
         val request = Request.Builder()
             .url(prefix + ReleasesUrl)
             .header("Accept", "application/vnd.github+json")
-            .header("User-Agent", "Mibo-Android")
+            .header("User-Agent", "WeiboPeace-Android")
             .build()
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) return@runCatching null
@@ -344,8 +304,8 @@ object Updater {
     ): File = withContext(Dispatchers.IO) {
         dir.mkdirs()
         val cleanVersion = version.trim().removePrefix("v").removePrefix("V")
-        val targetFile = File(dir, "Mibo-$cleanVersion.apk")
-        val parts = (0 until SegmentCount).map { File(dir, "Mibo-$cleanVersion.part$it") }
+        val targetFile = File(dir, "WeiboPeace-$cleanVersion.apk")
+        val parts = (0 until SegmentCount).map { File(dir, "WeiboPeace-$cleanVersion.part$it") }
 
         // 清掉别的版本的残留（含上次没下完的分块）；本版本的分块要留着续传。
         dir.listFiles()?.forEach { file ->
@@ -390,7 +350,7 @@ object Updater {
     private fun probeSpeed(candidate: String): Double {
         val request = Request.Builder()
             .url(candidate)
-            .header("User-Agent", "Mibo-Android")
+            .header("User-Agent", "WeiboPeace-Android")
             .header("Range", "bytes=0-${ProbeBytes - 1}")
             .build()
         val started = System.nanoTime()
@@ -436,7 +396,7 @@ object Updater {
     private fun inspect(source: String): RemoteFile? = runCatching {
         val request = Request.Builder()
             .url(source)
-            .header("User-Agent", "Mibo-Android")
+            .header("User-Agent", "WeiboPeace-Android")
             .header("Range", "bytes=0-0")
             .build()
         probeClient.newCall(request).execute().use { response ->
@@ -528,7 +488,7 @@ object Updater {
         if (already >= expected) return
         val request = Request.Builder()
             .url(source)
-            .header("User-Agent", "Mibo-Android")
+            .header("User-Agent", "WeiboPeace-Android")
             .header("Range", "bytes=${range.first + already}-${range.second}")
             .build()
         downloadClient.newCall(request).execute().use { response ->
@@ -581,7 +541,7 @@ object Updater {
         val temp = File(targetFile.parentFile, targetFile.name + ".tmp")
         val request = Request.Builder()
             .url(source)
-            .header("User-Agent", "Mibo-Android")
+            .header("User-Agent", "WeiboPeace-Android")
             .build()
         downloadClient.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw IOException("下载失败：HTTP ${response.code}")

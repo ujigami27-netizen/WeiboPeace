@@ -90,11 +90,10 @@ import com.mibo.app.data.BottomBarItem
 import com.mibo.app.data.FeedTabSelection
 import com.mibo.app.data.FollowGroup
 import com.mibo.app.data.ProbeLog
-import com.mibo.app.data.UpdateCloudShareCode
-import com.mibo.app.data.UpdateQuarkShareCode
 import com.mibo.app.data.Updater
-import com.mibo.app.data.openCloudShareUpdate
-import com.mibo.app.data.openQuarkShareUpdate
+import com.mibo.app.peace.PeaceBlockedLogDialog
+import com.mibo.app.peace.PeaceUnlockCalmDownDialog
+import com.mibo.app.peace.peaceProtectionSection
 import com.mibo.app.data.feedTabOptions
 import com.kyant.backdrop.backdrops.layerBackdrop as kyantLayerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop as rememberKyantLayerBackdrop
@@ -165,7 +164,8 @@ private class SettingsUiState(context: Context) {
     val guest: Boolean = App.repo.guest
 
     var darkMode by mutableIntStateOf(App.settings.darkMode)
-    var accentMode by mutableIntStateOf(App.settings.accentMode)
+    var showPeaceUnlockDialog by mutableStateOf(false)
+    var showPeaceBlockedLog by mutableStateOf(false)
     var fontScale by mutableFloatStateOf(App.settings.fontScale)
     var autoCheckUpdate by mutableStateOf(App.settings.autoCheckUpdate)
     var checkUpdateOnStartup by mutableStateOf(App.settings.checkUpdateOnStartup)
@@ -331,22 +331,6 @@ private fun LazyListScope.displaySettingsItems(
                     else -> "跟随系统"
                 },
                 onClick = { state.darkMode = App.settings.cycleDarkMode() },
-            )
-            ArrowPreference(
-                title = "强调色",
-                modifier = Modifier.testTag("settings_accent"),
-                summary = when (state.accentMode) {
-                    1 -> "莫奈 · 表现 2025"
-                    2 -> "莫奈 · 鲜艳"
-                    3 -> "莫奈 · 保真"
-                    4 -> "莫奈 · 内容"
-                    5 -> "莫奈 · 中性"
-                    6 -> "莫奈 · 单色"
-                    7 -> "莫奈 · 彩虹"
-                    8 -> "莫奈 · 果盘"
-                    else -> "莫奈 · 经典 2021"
-                },
-                onClick = { state.accentMode = App.settings.cycleAccentMode() },
             )
             SliderPreference(
                 value = state.fontScale,
@@ -577,16 +561,6 @@ private fun LazyListScope.updateSettingsItems(
                 summary = if (App.checkingUpdate) "正在检查…" else "当前版本 ${state.version}",
                 onClick = { scope.launch { App.checkUpdate(manual = true) } },
             )
-            ArrowPreference(
-                title = "139网盘更新",
-                summary = "点按复制提取码并打开 139 云盘 · 提取码 $UpdateCloudShareCode",
-                onClick = { openCloudShareUpdate(context) },
-            )
-            ArrowPreference(
-                title = "夸克网盘更新",
-                summary = "点按复制提取码并打开夸克网盘 · 提取码 $UpdateQuarkShareCode",
-                onClick = { openQuarkShareUpdate(context) },
-            )
             SwitchPreference(
                 checked = state.autoCheckUpdate,
                 onCheckedChange = {
@@ -654,12 +628,6 @@ private fun LazyListScope.otherSettingsItems(
                 summary = "v${state.version} · 上游库与开源致谢",
                 onClick = { nav.push(Route.About) },
             )
-            ArrowPreference(
-                title = "加入群组",
-                modifier = Modifier.testTag("settings_group"),
-                summary = "Telegram 群组",
-                onClick = { openExternalUrl(context, "https://t.me/+ojt_ZyEBfaFjMDI5") },
-            )
             if (ProbeLog.ENTRY_VISIBLE) {
                 ArrowPreference(
                     title = "实验数据",
@@ -682,6 +650,11 @@ private fun LazyListScope.otherSettingsItems(
     // 更新组已并入「其他」：更新卡排在其他卡之后。
     updateSettingsItems(nav = nav, state = state, scope = scope, showHeader = false)
 
+    peaceProtectionSection(
+        onOpenUnlockDialog = { state.showPeaceUnlockDialog = true },
+        onOpenBlockedLog = { state.showPeaceBlockedLog = true },
+    )
+
     if (state.message.isNotBlank()) {
         item {
             Text(
@@ -703,6 +676,15 @@ private fun SettingsDialogs(
     val leftOptions = feedTabOptions(state.feedGroups, allowNone = true, current = if (state.guest) null else state.feedLeftTab)
     val rightOptions = feedTabOptions(state.feedGroups, allowNone = true, current = if (state.guest) null else state.feedRightTab)
     val farRightOptions = feedTabOptions(state.feedGroups, allowNone = true, current = if (state.guest) null else state.feedFarRightTab)
+
+    PeaceUnlockCalmDownDialog(
+        show = state.showPeaceUnlockDialog,
+        onDismiss = { state.showPeaceUnlockDialog = false },
+    )
+    PeaceBlockedLogDialog(
+        show = state.showPeaceBlockedLog,
+        onDismiss = { state.showPeaceBlockedLog = false },
+    )
 
     if (state.pickFeedFarLeft) {
         FeedTabPicker(
@@ -1337,26 +1319,6 @@ fun BarPositionScreen(nav: NavState) {
 }
 
 
-/** 打赏浮窗：只展示作者的微信赞赏码图片，无标题无边框，点浮窗外关闭。 */
-@Composable
-internal fun RewardCodeDialog(onDismiss: () -> Unit) {
-    var show by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { show = true }
-    OverlayDialog(
-        show = show,
-        title = null,
-        outsideMargin = DpSize(16.dp, 8.dp),
-        largeScreen = true,
-        onDismissRequest = { show = false },
-        onDismissFinished = onDismiss,
-    ) {
-        Image(
-            painter = painterResource(com.mibo.app.R.drawable.reward_code),
-            contentDescription = "打赏",
-            modifier = Modifier.fillMaxWidth(),
-        )
-    }
-}
 
 @Composable
 private fun LocalFollowPicker(
@@ -1716,7 +1678,7 @@ fun NotifySettingsScreen(nav: NavState) {
                     ) {
                         ArrowPreference(
                             title = "自启动",
-                            summary = "去系统里允许 Mibo 自启动，重启手机后通知监测才能自己恢复",
+                            summary = "去系统里允许微博Peace 自启动，重启手机后通知监测才能自己恢复",
                             onClick = { openAutostartSettings(context) },
                             modifier = Modifier.testTag("notify_autostart"),
                         )

@@ -300,7 +300,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private companion object {
-        const val ACTION_PIP_TOGGLE = "com.mibo.app.action.PIP_TOGGLE"
+        const val ACTION_PIP_TOGGLE = "io.github.ujigami27.weibopeace.action.PIP_TOGGLE"
     }
 }
 

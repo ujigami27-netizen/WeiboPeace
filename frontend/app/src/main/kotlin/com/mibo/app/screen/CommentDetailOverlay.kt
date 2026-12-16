@@ -49,6 +49,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mibo.app.App
+import com.mibo.app.peace.PeacePolicy
 import com.mibo.app.ui.extractDirectImageUrlsFromHtml
 import com.mibo.app.ui.extractResolvablePhotoLinksFromHtml
 import com.mibo.app.data.Comment
@@ -629,7 +630,7 @@ private fun CommentDetailSheetContent(
         }
     }
 
-    replyTarget?.let { target ->
+    replyTarget?.takeIf { PeacePolicy.isWritable() }?.let { target ->
         CompositionLocalProvider(LocalBackdrop provides if (blurEffectsEnabled()) overlayBackdrop else null) {
             ComposerBottomSheet(
                 title = "回复 @${target.user?.name.orEmpty()}",

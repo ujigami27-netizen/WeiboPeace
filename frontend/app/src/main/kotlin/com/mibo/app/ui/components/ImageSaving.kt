@@ -240,7 +240,7 @@ private fun writeStreamToGallery(
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             put(
                 MediaStore.Images.Media.RELATIVE_PATH,
-                Environment.DIRECTORY_PICTURES + "/Mibo",
+                Environment.DIRECTORY_PICTURES + "/WeiboPeace",
             )
             put(MediaStore.Images.Media.IS_PENDING, 1)
         }

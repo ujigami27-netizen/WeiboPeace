@@ -156,13 +156,13 @@ fun AboutScreen(nav: NavState) {
             ) {
                 item(key = "app-header") {
                     AppHeader(
-                        appName = "Mibo",
+                        appName = "微博Peace",
                         appVersion = versionText,
                         icon = appIcon,
                         modifier = Modifier.testTag("about_header"),
                         onVersionLongClick = {
                             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                            clipboard?.setPrimaryClip(ClipData.newPlainText("mibo", "Mibo $versionText"))
+                            clipboard?.setPrimaryClip(ClipData.newPlainText("weibopeace", "微博Peace $versionText"))
                             App.toast("已复制版本信息")
                         },
                     )
@@ -177,10 +177,16 @@ fun AboutScreen(nav: NavState) {
                         insideMargin = PaddingValues(0.dp),
                     ) {
                         ArrowPreference(
-                            title = "开源仓库",
-                            summary = "https://github.com/asoluya/mibo",
+                            title = "微博Peace 独立仓库",
+                            summary = "https://github.com/ujigami27-netizen/WeiboPeace",
                             endActions = { Text("GitHub", fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantActions) },
                             modifier = Modifier.testTag("about_repo"),
+                            onClick = { openExternalUrl(context, "https://github.com/ujigami27-netizen/WeiboPeace") },
+                        )
+                        ArrowPreference(
+                            title = "上游致谢 · Mibo",
+                            summary = "基于 asoluya/mibo (MIT) 独立构建的可逆只读分支",
+                            endActions = { Text("MIT", fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantActions) },
                             onClick = { openExternalUrl(context, "https://github.com/asoluya/mibo") },
                         )
                     }

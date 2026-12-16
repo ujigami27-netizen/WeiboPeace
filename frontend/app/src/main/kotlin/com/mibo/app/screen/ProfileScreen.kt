@@ -86,6 +86,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.mibo.app.App
+import com.mibo.app.peace.PeacePolicy
 import com.mibo.app.data.FollowTag
 import com.mibo.app.data.FollowTags
 import com.mibo.app.data.Membership
@@ -1106,7 +1107,6 @@ fun ProfileHubContent(
     val scope = rememberCoroutineScope()
     val pullState = rememberPullToRefreshState()
     val scheme = MiuixTheme.colorScheme
-    var showRewardCode by remember { mutableStateOf(false) }
 
     LaunchedEffect(guest, state) {
         if (guest) {
@@ -1305,18 +1305,14 @@ fun ProfileHubContent(
                         modifier = Modifier.testTag("hub_messages"),
                         onClick = { nav.setTab(1) },
                     )
-                    ArrowPreference(
-                        title = "打赏",
-                        startAction = { HubRowIcon(MiboIcons.PraiseThumb) },
-                        modifier = Modifier.testTag("hub_reward_code"),
-                        onClick = { showRewardCode = true },
-                    )
+                    if (PeacePolicy.isWritable()) {
                     ArrowPreference(
                         title = "草稿",
                         startAction = { HubRowIcon(MeIcons.Drafts) },
                         modifier = Modifier.testTag("hub_drafts"),
                         onClick = { nav.push(Route.Drafts) },
                     )
+                    }
                     ArrowPreference(
                         title = "历史",
                         startAction = { HubRowIcon(MeIcons.History) },
@@ -1389,10 +1385,6 @@ fun ProfileHubContent(
         ) {
             content()
         }
-    }
-
-    if (showRewardCode) {
-        RewardCodeDialog(onDismiss = { showRewardCode = false })
     }
 }
 

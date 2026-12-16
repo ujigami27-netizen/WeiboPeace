@@ -1,5 +1,7 @@
 package com.mibo.app
 
+import com.mibo.app.peace.PeacePolicy
+
 import android.app.Application
 import android.content.Context
 import coil3.ImageLoader
@@ -451,6 +453,11 @@ object App {
         private set
 
     fun requestRepost(status: Status) {
+        if (PeacePolicy.isLocked()) {
+            PeacePolicy.recordBlocked("转发微博")
+            toast("微博Peace 只读模式已拦截转发")
+            return
+        }
         if (repo.guest) {
             toast("请先登录")
             return
@@ -467,6 +474,11 @@ object App {
         private set
 
     fun requestComment(status: Status) {
+        if (PeacePolicy.isLocked()) {
+            PeacePolicy.recordBlocked("发表评论")
+            toast("微博Peace 只读模式已拦截评论")
+            return
+        }
         if (repo.guest) {
             toast("请先登录")
             return

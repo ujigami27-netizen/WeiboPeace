@@ -337,7 +337,7 @@ private fun buildServiceNotification(context: Context): Notification {
     val interactionsOn = runCatching { App.settings.notifyEnabled }.getOrDefault(false)
     return Notification.Builder(context, CHANNEL_SERVICE)
         .setSmallIcon(android.R.drawable.ic_popup_reminder)
-        .setContentTitle("Mibo 通知监测运行中")
+        .setContentTitle("微博Peace 通知监测运行中")
         .setContentText(
             if (interactionsOn) "每 $seconds 秒检查一次新的赞、评论和 @"
             else "约每 30 分钟检查一次微博热搜热点",

@@ -66,6 +66,7 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.allowHardware
 import com.mibo.app.App
+import com.mibo.app.peace.PeacePolicy
 import com.mibo.app.data.BigPicInfo
 import com.mibo.app.data.Pic
 import com.mibo.app.data.ProbeLog
@@ -327,12 +328,12 @@ fun StatusCard(
             onToggleFavorite = handleFavorite,
             cloudFavorited = cloudFavorited,
             onToggleCloudFavorite = null,
-            onDelete = if (canDelete) { { if (!deleting) confirmDelete = true } } else null,
-            onEdit = handleEdit,
-            onModifyVisible = handleModifyVisible,
+            onDelete = if (canDelete && PeacePolicy.isWritable()) { { if (!deleting) confirmDelete = true } } else null,
+            onEdit = if (PeacePolicy.isWritable()) handleEdit else null,
+            onModifyVisible = if (PeacePolicy.isWritable()) handleModifyVisible else null,
             onCopyLinks = handleCopyLinks,
             onCopyWeiboLink = handleCopyWeiboLink,
-            onShareImage = handleShareImage,
+            onShareImage = null,
             onBlockAuthor = handleBlockAuthor,
             onNotInterested = handleNotInterested,
         )
@@ -394,14 +395,14 @@ fun StatusCard(
                     ActionIcon(
                         icon = MiboIcons.Repost,
                         text = fmtCount(status.reposts),
-                        onClick = onRepost,
-                        enabled = actionsEnabled,
+                        onClick = if (PeacePolicy.isLocked()) onOpen else onRepost,
+                        enabled = if (PeacePolicy.isLocked()) true else actionsEnabled,
                     )
                     ActionIcon(
                         icon = MiboIcons.Comment,
                         text = fmtCount(status.comments),
-                        onClick = onComment,
-                        enabled = actionsEnabled,
+                        onClick = if (PeacePolicy.isLocked()) onOpen else onComment,
+                        enabled = if (PeacePolicy.isLocked()) true else actionsEnabled,
                     )
                     Box(Modifier.onGloballyPositioned { coordinates ->
                         val pos = coordinates.positionInWindow()

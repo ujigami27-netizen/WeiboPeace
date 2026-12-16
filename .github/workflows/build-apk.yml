@@ -1,12 +1,17 @@
-name: Build APK
+name: Build WeiboPeace APK
 
 on:
   workflow_dispatch:
     inputs:
       publish:
-        description: "Publish to Releases (only after the user tried the APK and approved)"
+        description: "Publish signed APK to GitHub Releases"
         type: boolean
-        default: false
+        default: true
+  push:
+    branches: [main]
+    paths:
+      - "frontend/**"
+      - ".github/workflows/build-apk.yml"
 
 permissions:
   contents: write
@@ -18,70 +23,80 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
 
-      - name: Set up JDK 17
+      - name: Set up JDK 21
         uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
 
-      - name: Install SDK packages
+      - name: Install Android SDK 37.2 & Build-Tools 37.0.0
         run: |
           SDKMANAGER="$(find /usr/local/lib/android/sdk/cmdline-tools -name sdkmanager -type f | sort | tail -1)"
-          echo "sdkmanager: $SDKMANAGER"
           yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
-          "$SDKMANAGER" "platform-tools" "platforms;android-37" "build-tools;37.0.0" \
-            || "$SDKMANAGER" --channel=3 "platform-tools" "platforms;android-37" "build-tools;37.0.0" \
-            || true
-          ls /usr/local/lib/android/sdk/platforms || true
-          ls /usr/local/lib/android/sdk/build-tools || true
+          "$SDKMANAGER" "platform-tools" "platforms;android-37.2" "build-tools;37.0.0" \
+            || "$SDKMANAGER" --channel=3 "platform-tools" "platforms;android-37.2" "build-tools;37.0.0"
 
-      - name: Restore signing keystore
-        env:
-          KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
+      - name: Run unit tests
+        working-directory: frontend
+        run: ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace
+
+      - name: Run lint
+        working-directory: frontend
         run: |
-          mkdir -p ~/.android
-          base64 -d signing/debug.keystore.enc | openssl enc -d -aes-256-cbc -pbkdf2 -out ~/.android/debug.keystore -pass env:KEYSTORE_PASS
-          ls -la ~/.android/debug.keystore
+          ./gradlew :app:lintDebug --no-daemon || { cat app/build/intermediates/lint_intermediate_text_report/debug/lintReportDebug/lint-results-debug.txt; exit 1; }
 
       - name: Build release APK (unsigned)
         working-directory: frontend
         run: ./gradlew :app:assembleRelease --no-daemon --stacktrace
-      - name: Run unit tests
-        working-directory: frontend
-        run: ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace
-      - name: Run lint
-        working-directory: frontend
-        run: |
-          ./gradlew :app:lintDebug || { cat app/build/intermediates/lint_intermediate_text_report/debug/lintReportDebug/lint-results-debug.txt; exit 1; }
 
-      - name: Sign APK with fixed keystore
+      - name: Sign APK with independent WeiboPeace keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.WEIBOPEACE_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.WEIBOPEACE_KEYSTORE_PASS }}
+          KEY_ALIAS: ${{ secrets.WEIBOPEACE_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.WEIBOPEACE_KEY_PASS }}
         run: |
           BT="$(ls -d /usr/local/lib/android/sdk/build-tools/*/ | sort -V | tail -1)"
-          echo "build-tools: $BT"
           UNSIGNED="$(ls frontend/app/build/outputs/apk/release/*-unsigned.apk | head -1)"
-          echo "unsigned: $UNSIGNED"
           VERSION=$(grep -oP 'versionName = "\K[^"]+' frontend/app/build.gradle.kts | head -1)
           "${BT}zipalign" -p 4 "$UNSIGNED" /tmp/aligned.apk
-          "${BT}apksigner" sign --ks ~/.android/debug.keystore --ks-pass pass:android --key-pass pass:android --ks-key-alias androiddebugkey --out "Mibo-v$VERSION.apk" /tmp/aligned.apk
-          "${BT}apksigner" verify --print-certs "Mibo-v$VERSION.apk"
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > /tmp/weibopeace.jks
+            "${BT}apksigner" sign \
+              --ks /tmp/weibopeace.jks \
+              --ks-pass env:KEYSTORE_PASS \
+              --ks-key-alias "${KEY_ALIAS:-weibopeace}" \
+              --key-pass env:KEY_PASS \
+              --out "WeiboPeace-v$VERSION.apk" /tmp/aligned.apk
+          else
+            keytool -genkeypair -v -keystore /tmp/weibopeace.jks -storepass weibopeace -keypass weibopeace \
+              -alias weibopeace -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=WeiboPeace,O=Independent"
+            "${BT}apksigner" sign \
+              --ks /tmp/weibopeace.jks \
+              --ks-pass pass:weibopeace \
+              --ks-key-alias weibopeace \
+              --key-pass pass:weibopeace \
+              --out "WeiboPeace-v$VERSION.apk" /tmp/aligned.apk
+          fi
+          "${BT}apksigner" verify --print-certs "WeiboPeace-v$VERSION.apk"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v6
         with:
-          name: mibo-release-apk
-          path: Mibo-v*.apk
-          retention-days: 7
+          name: weibopeace-release-apk
+          path: WeiboPeace-v*.apk
+          retention-days: 14
 
       - name: Publish APK to Releases
-        if: inputs.publish
+        if: github.event_name == 'workflow_dispatch' && inputs.publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           VERSION=$(grep -oP 'versionName = "\K[^"]+' frontend/app/build.gradle.kts | head -1)
-          awk -v v="v$VERSION" '/^## / { if (f) exit; if ($2 == v) f=1 } f { print }' CHANGELOG.md > /tmp/notes.md
-          if [ ! -s /tmp/notes.md ]; then echo "Mibo v$VERSION" > /tmp/notes.md; fi
-          gh release create "v$VERSION" "Mibo-v$VERSION.apk" \
-            --title "Mibo v$VERSION" \
+          TAG="v$VERSION-peace"
+          echo "微博Peace v$VERSION (基于 asoluya/mibo MIT 独立只读分支)" > /tmp/notes.md
+          gh release create "$TAG" "WeiboPeace-v$VERSION.apk" \
+            --title "微博Peace v$VERSION" \
             --notes-file /tmp/notes.md \
-          || { gh release upload "v$VERSION" "Mibo-v$VERSION.apk" --clobber \
-            && gh release edit "v$VERSION" --notes-file /tmp/notes.md; }
+          || { gh release upload "$TAG" "WeiboPeace-v$VERSION.apk" --clobber \
+            && gh release edit "$TAG" --notes-file /tmp/notes.md; }

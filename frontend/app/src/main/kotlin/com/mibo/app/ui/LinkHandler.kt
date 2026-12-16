@@ -1,4 +1,6 @@
 package com.mibo.app.ui
+
+import com.mibo.app.peace.PeacePolicy
 import com.mibo.app.App
 
 import android.content.Context
@@ -811,6 +813,10 @@ fun openExternalUrl(context: Context, url: String) {
  * 成功拉起返回 true；没有应用能处理时返回 false，上层继续走 WebView 的兜底拆包。
  */
 fun openAppScheme(context: Context, url: String): Boolean {
+    if (PeacePolicy.SHOP_JUMP_ALWAYS_BLOCKED) {
+        PeacePolicy.recordBlocked("外部应用 Scheme 跳端")
+        return false
+    }
     val lower = url.trim().lowercase()
     if (lower.startsWith("sinaweibo://") || lower.startsWith("weibo://")) return false
     val intent = runCatching {
@@ -886,6 +892,10 @@ private fun shopPackagesFor(host: String): List<String> = when {
  * 由调用方回退到普通系统打开（浏览器）。
  */
 fun openShopApp(context: Context, url: String): Boolean {
+    if (PeacePolicy.SHOP_JUMP_ALWAYS_BLOCKED) {
+        PeacePolicy.recordBlocked("电商带货跳端")
+        return false
+    }
     val host = runCatching { java.net.URI(url.trim()).host }.getOrNull()?.lowercase().orEmpty()
     if (host.isBlank()) return false
     val packages = shopPackagesFor(host)

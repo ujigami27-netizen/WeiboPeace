@@ -117,6 +117,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mibo.app.App
+import com.mibo.app.peace.PeacePolicy
 import com.mibo.app.data.Account
 import com.mibo.app.data.BottomBarItem
 import com.mibo.app.data.FeedPage
@@ -752,7 +753,10 @@ fun MainShell(nav: NavState) {
                     openFeedSearch()
                 }
                 BottomBarItem.Publish -> {
-                    if (guest) App.toast("纯本地模式不能发微博，登录后可用")
+                    if (PeacePolicy.isLocked()) {
+                        PeacePolicy.recordBlocked("打开发布页")
+                        App.toast("微博Peace 只读模式已拦截发布")
+                    } else if (guest) App.toast("纯本地模式不能发微博，登录后可用")
                     else nav.push(Route.Publish())
                 }
                 BottomBarItem.Notifications -> nav.push(Route.Notifications())
@@ -761,7 +765,12 @@ fun MainShell(nav: NavState) {
                 BottomBarItem.Favorites -> nav.push(Route.Favorites)
                 BottomBarItem.History -> nav.push(Route.History)
                 BottomBarItem.MyLikes -> nav.push(Route.MyLikes)
-                BottomBarItem.Drafts -> nav.push(Route.Drafts)
+                BottomBarItem.Drafts -> {
+                    if (PeacePolicy.isLocked()) {
+                        PeacePolicy.recordBlocked("打开草稿箱")
+                        App.toast("微博Peace 只读模式已拦截草稿箱")
+                    } else nav.push(Route.Drafts)
+                }
                 BottomBarItem.Accounts -> nav.push(Route.Accounts)
                 BottomBarItem.Settings -> nav.push(Route.Settings)
                 BottomBarItem.KeywordBlock -> nav.push(Route.KeywordBlock)
@@ -1086,7 +1095,7 @@ fun MainShell(nav: NavState) {
                                                 .luminance() < 0.5f,
                                             modifier = Modifier.testTag("bottom_tab_profile"),
                                         )
-                                        BottomBarItem.Publish -> Box {
+                                        BottomBarItem.Publish -> if (PeacePolicy.isWritable()) Box {
                                             GlassCircleButton(
                                                 icon = MiboIcons.Feather,
                                                 contentDescription = "发布",

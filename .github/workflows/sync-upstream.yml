@@ -1,0 +1,46 @@
+name: Sync Upstream (asoluya/mibo)
+
+on:
+  schedule:
+    - cron: "0 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Fetch upstream and open sync PR if ahead
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add upstream https://github.com/asoluya/mibo.git || git remote set-url upstream https://github.com/asoluya/mibo.git
+          git fetch upstream main
+          AHEAD=$(git rev-list --count HEAD..upstream/main)
+          echo "Upstream ahead by $AHEAD commits"
+          if [ "$AHEAD" -eq 0 ]; then
+            exit 0
+          fi
+          BRANCH="sync/upstream-$(date +%Y%m%d)"
+          git checkout -b "$BRANCH"
+          if git merge --no-edit upstream/main; then
+            git push -u origin "$BRANCH" --force
+            gh pr create --base main --head "$BRANCH" \
+              --title "chore: sync upstream asoluya/mibo ($AHEAD commits)" \
+              --body "自动合并上游 \`asoluya/mibo\` 的 $AHEAD 条新提交。合并前请确认 \`PeacePolicyTest\` 与 \`PeaceForkConfigTest\` 全部通过。" \
+              || true
+          else
+            git merge --abort
+            echo "Upstream merge has conflicts; manual review required."
+            exit 1
+          fi

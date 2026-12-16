@@ -62,6 +62,7 @@ import coil3.compose.AsyncImage
 import com.kyant.backdrop.backdrops.layerBackdrop as kyantLayerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop as rememberKyantLayerBackdrop
 import com.mibo.app.App
+import com.mibo.app.peace.PeacePolicy
 import com.mibo.app.data.Pic
 import com.mibo.app.data.StatusMemory
 import com.mibo.app.data.normalizeWeiboMediaUrl
@@ -767,7 +768,7 @@ private fun RouteContent(route: Route, nav: NavState) {
         is Route.Profile -> ProfileScreen(nav, route.uid)
         is Route.ProfileSearch -> ProfileSearchScreen(nav, route.uid)
         is Route.Relations -> RelationsScreen(nav, route.uid, route.kind)
-        is Route.Publish -> PublishScreen(nav, route.draft)
+        is Route.Publish -> if (PeacePolicy.isWritable()) PublishScreen(nav, route.draft) else androidx.compose.runtime.LaunchedEffect(Unit) { PeacePolicy.recordBlocked("访问发布页"); nav.pop() }
         is Route.Chat -> ChatScreen(nav, route.uid, route.name, route.gid)
         is Route.Notifications -> NotificationsScreen(nav, route.initialTab)
         is Route.Web -> WebScreen(nav, route.url, route.title)
@@ -777,7 +778,7 @@ private fun RouteContent(route: Route, nav: NavState) {
             ContainerScreen(nav, route.cid, route.title)
         }
         is Route.SuperTopic -> SuperTopicScreen(nav, route.containerId, route.fallbackUrl)
-        Route.Drafts -> DraftsScreen(nav)
+        Route.Drafts -> if (PeacePolicy.isWritable()) DraftsScreen(nav) else androidx.compose.runtime.LaunchedEffect(Unit) { PeacePolicy.recordBlocked("访问草稿箱"); nav.pop() }
         Route.History -> HistoryScreen(nav)
         Route.Accounts -> AccountsScreen(nav)
         Route.Favorites -> FavoritesScreen(nav)

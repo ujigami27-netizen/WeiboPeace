@@ -2,7 +2,6 @@ package com.mibo.app.ui.components
 
 import android.app.Activity
 import android.content.Context
-import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -24,6 +23,7 @@ import coil3.request.allowHardware
 import coil3.size.Precision
 import coil3.size.Size
 import com.mibo.app.App
+import com.mibo.app.peace.PeacePolicy
 import com.mibo.app.data.Status
 import com.mibo.app.data.chatPlainText
 import com.mibo.app.data.formatWeiboTime
@@ -72,33 +72,8 @@ private const val COL_AVATAR_FALLBACK = 0xFFC9C9C9.toInt()
 
 /** 分享入口：补全文 → 取图 → 渲染 → 落 cache → 拉起系统分享面板。失败抛异常由调用方提示。 */
 suspend fun shareStatusImage(context: Context, status: Status) {
-    val full = withFullText(status)
-    val fetched = fetchImages(context, full)
-    val rtFetched = full.retweeted?.let { fetchImages(context, it) }
-    val bitmap = renderShareCard(full, fetched, rtFetched)
-    try {
-        val uri = withContext(Dispatchers.IO) {
-            val dir = File(context.cacheDir, "share").apply { mkdirs() }
-            dir.listFiles()?.forEach { it.delete() }
-            val file = File(dir, "mibo_share_${full.id}.png")
-            FileOutputStream(file).use { out ->
-                check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)) { "分享图保存失败" }
-            }
-            FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-        }
-        withContext(Dispatchers.Main) {
-            val send = Intent(Intent.ACTION_SEND).apply {
-                type = "image/png"
-                putExtra(Intent.EXTRA_STREAM, uri)
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-            val chooser = Intent.createChooser(send, "分享图片")
-            if (context !is Activity) chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            context.startActivity(chooser)
-        }
-    } finally {
-        bitmap.recycle()
-    }
+    PeacePolicy.recordBlocked("分享微博图片")
+    App.toast("微博Peace 已禁用系统分享，请使用保存原图或复制链接")
 }
 
 /** 列表里的长文可能只有截断版：分享图要全文，先按详情页同口径补拉（失败就用手里这份）。 */

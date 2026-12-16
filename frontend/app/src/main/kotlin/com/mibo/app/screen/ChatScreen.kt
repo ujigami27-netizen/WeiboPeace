@@ -66,6 +66,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.mibo.app.App
+import com.mibo.app.peace.PeacePolicy
 import com.mibo.app.data.ApiException
 import com.mibo.app.data.ChatMessage
 import com.mibo.app.data.Pic
@@ -361,8 +362,8 @@ fun ChatScreen(nav: NavState, uid: String, name: String, gid: String = "") {
     // 底栏浮在列表上面：列表底部空出底栏的实测高度，长草稿把输入框顶高时消息跟着往上走，
     // 不会被盖住。测不到高度时退回单行底栏的估算值。
     val composerHeight = with(density) { composerHeightPx.toDp() }
-    val listBottomPadding = if (dead) {
-        12.dp
+    val listBottomPadding = if (dead || PeacePolicy.isLocked()) {
+        navPad + 12.dp
     } else {
         (composerHeight.takeIf { it > 0.dp } ?: (ChatComposerHeight + 24.dp)) + 8.dp
     }
@@ -475,7 +476,7 @@ fun ChatScreen(nav: NavState, uid: String, name: String, gid: String = "") {
                     }
                 }
 
-                if (!dead) {
+                if (!dead && PeacePolicy.isWritable()) {
                     // 底栏参考官方私信页：整条不铺底色，输入胶囊与右侧独立圆钮各自悬浮在页面上，
                     // 两者共用同一个高度，单行时严格等高。
                     Box(

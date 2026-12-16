@@ -2,5 +2,7 @@
 <resources>
     <style name="Theme.Mibo" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">#F0F1F2</item>
+        <item name="android:windowSplashScreenBackground">@color/ic_launcher_background</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
     </style>
 </resources>

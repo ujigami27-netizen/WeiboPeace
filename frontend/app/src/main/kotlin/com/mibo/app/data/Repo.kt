@@ -1,5 +1,7 @@
 package com.mibo.app.data
 
+import com.mibo.app.peace.PeacePolicy
+
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -2428,6 +2430,7 @@ class Repo(private val context: Context, private val store: Store) {
         containerId: String,
         captchaTried: Boolean,
     ): SuperTopicCheckinResult {
+        PeacePolicy.requireWritable("超话签到")
         val id = superTopicId(containerId) ?: throw ApiException("无效的超话地址")
         if (!hasSession()) throw ApiException("超话签到需要登录", "-100")
         // 客户端通道的 HTTP 层错误（418 太频繁 / 511 需身份验证）仍按原文案抛出，
@@ -2657,6 +2660,7 @@ class Repo(private val context: Context, private val store: Store) {
      * 「太频繁」同理立即停。结果汇总交调用方播报。
      */
     suspend fun checkinAllFollowedSuperTopics(): SuperTopicBatchCheckinResult {
+        PeacePolicy.requireWritable("批量超话签到")
         if (!hasSession()) throw ApiException("超话签到需要登录", "-100")
         val topics = followedSuperTopics()
         var done = 0
@@ -3042,6 +3046,7 @@ class Repo(private val context: Context, private val store: Store) {
      * 避免一次编辑顺手把图清掉或把可见性改成公开。
      */
     suspend fun editStatus(draft: EditDraft, content: String): Status {
+        PeacePolicy.requireWritable("编辑微博")
         if (guest) throw ApiException(LOGIN_REQUIRED)
         val form = LinkedHashMap<String, String>()
         form["content"] = content
@@ -3077,6 +3082,7 @@ class Repo(private val context: Context, private val store: Store) {
     // 成功后把新范围记进 visibilityOverrides，各处卡片即时回写，并清缓存
     // 免得重进列表还读到改之前的本体。
     suspend fun modifyVisible(status: Status, visibility: WeiboVisibility): StatusVisibility {
+        PeacePolicy.requireWritable("修改微博可见范围")
         if (guest) throw ApiException(LOGIN_REQUIRED)
         val code = visibility.modifyVisibleCode
             ?: throw ApiException("这种可见范围不能事后修改，请在微博官方客户端操作")
@@ -3368,6 +3374,7 @@ class Repo(private val context: Context, private val store: Store) {
     }
 
     suspend fun castVote(voteId: String, optionIds: List<String>, sk: String): VoteInfo {
+        PeacePolicy.requireWritable("参与投票")
         if (optionIds.isEmpty()) throw ApiException("请选择投票选项")
         val cookie = loginCookie()
         val form = mapOf(
@@ -3397,6 +3404,7 @@ class Repo(private val context: Context, private val store: Store) {
     }
 
     suspend fun uncastVote(voteId: String, sk: String): VoteInfo {
+        PeacePolicy.requireWritable("取消投票")
         val cookie = loginCookie()
         val form = mapOf(
             "vote_id" to voteId,
@@ -4224,6 +4232,7 @@ class Repo(private val context: Context, private val store: Store) {
         text: String,
         picIds: List<String> = emptyList(),
     ): Boolean {
+        PeacePolicy.requireWritable("发表评论")
         val effectiveText = if (picIds.isNotEmpty() && text.isBlank()) "图片评论" else text
         val ok = if (isClientChannel()) {
             val mediaList = picIds.map { fid ->
@@ -4274,6 +4283,7 @@ class Repo(private val context: Context, private val store: Store) {
         text: String,
         picIds: List<String> = emptyList(),
     ): Comment {
+        PeacePolicy.requireWritable("回复评论")
         val effectiveText = if (picIds.isNotEmpty() && text.isBlank()) "图片评论" else text
         if (isClientChannel()) {
             val mediaList = picIds.map { fid ->
@@ -4325,6 +4335,7 @@ class Repo(private val context: Context, private val store: Store) {
      * 删完清缓存，免得正文重进时还从缓存里读到这条评论。
      */
     suspend fun deleteComment(cid: String): Boolean {
+        PeacePolicy.requireWritable("删除评论")
         if (isClientChannel()) {
             containerPost("comments/destroy", form = mapOf("cid" to cid))
         } else {
@@ -4342,6 +4353,7 @@ class Repo(private val context: Context, private val store: Store) {
         picIds: List<String> = emptyList(),
         listId: String? = null,
     ): Boolean {
+        PeacePolicy.requireWritable("转发微博")
         val ok = if (isClientChannel()) {
             if (picIds.isNotEmpty()) {
                 val mediaList = picIds.map { fid ->
@@ -4389,6 +4401,7 @@ class Repo(private val context: Context, private val store: Store) {
         visible: Int = 0,
         listId: String? = null,
     ): Boolean {
+        PeacePolicy.requireWritable("发布微博")
         val ok = if (isClientChannel()) {
             val mediaList = picIds.map { fid ->
                 uploadedContainerMedia.remove(fid) ?: ContainerApi.UploadedMedia(fid = fid)
@@ -4416,6 +4429,7 @@ class Repo(private val context: Context, private val store: Store) {
     }
 
     suspend fun deleteStatus(id: String, mid: String = ""): Boolean {
+        PeacePolicy.requireWritable("删除微博")
         val targetMid = mid.ifBlank { id }
         val ok = if (isClientChannel()) {
             containerPost("statuses/destroy", form = mapOf("id" to targetMid))
@@ -4623,6 +4637,7 @@ class Repo(private val context: Context, private val store: Store) {
     }
 
     suspend fun uploadImage(uri: Uri, livephoto: Boolean = false): String {
+        PeacePolicy.requireWritable("上传图片")
         val resolver = context.contentResolver
         val bytes = resolver.openInputStream(uri)?.use { it.readBytes() }
             ?: throw ApiException("无法读取图片")
@@ -4686,6 +4701,7 @@ class Repo(private val context: Context, private val store: Store) {
      * 不要让用户等传完才报错。
      */
     suspend fun uploadVideo(uri: Uri, onProgress: (Int) -> Unit = {}): String {
+        PeacePolicy.requireWritable("上传视频")
         if (!isClientChannel()) throw ApiException("发布视频需要使用客户端登录")
         val resolver = context.contentResolver
         val mime = resolver.getType(uri).orEmpty()
@@ -4810,6 +4826,7 @@ class Repo(private val context: Context, private val store: Store) {
      * 界面据此提供本地删除并隐藏。
      */
     suspend fun deleteConversation(uid: String, gid: String = ""): Boolean {
+        PeacePolicy.requireWritable("删除私信会话")
         val targetGid = gid.trim()
         if (targetGid.isNotBlank()) {
             webImRequest {
@@ -4888,6 +4905,7 @@ class Repo(private val context: Context, private val store: Store) {
 
     /** 发一条纯文字私信。群聊传 [gid]，一对一传 [uid]。 */
     suspend fun sendChat(uid: String, text: String, gid: String = ""): ChatMessage? {
+        PeacePolicy.requireWritable("发送私信")
         if (isClientChannel() && gid.isBlank()) {
             val root = containerPost("direct_messages/create", mapOf("uid" to uid, "text" to text))
             return ChatMessage.fromClient(root)
@@ -5104,6 +5122,7 @@ class Repo(private val context: Context, private val store: Store) {
      * 群聊的发送接口是 `api/groupchat/send`，参数换成 `gid`。
      */
     suspend fun sendChatImage(uid: String, fids: String, gid: String = ""): ChatMessage? {
+        PeacePolicy.requireWritable("发送私信图片")
         val url: String
         val form: Map<String, String>
         if (gid.isNotBlank()) {
@@ -5151,6 +5170,7 @@ class Repo(private val context: Context, private val store: Store) {
      * 其余会话（网页登录、群聊）仍走 H5 两步。
      */
     suspend fun sendChatImageMessage(uid: String, uri: Uri, gid: String = ""): ChatMessage? {
+        PeacePolicy.requireWritable("发送私信图片")
         if (gid.isBlank() && isClientChannel()) {
             val resolver = context.contentResolver
             val bytes = resolver.openInputStream(uri)?.use { it.readBytes() }
@@ -5254,6 +5274,7 @@ class Repo(private val context: Context, private val store: Store) {
 
     /** 上传私信图片，返回 `fids`。群聊传 [gid]，上传字段换成 `tochatid`。 */
     suspend fun uploadChatImage(uid: String, uri: Uri, gid: String = ""): String {
+        PeacePolicy.requireWritable("上传私信图片")
         val resolver = context.contentResolver
         val bytes = resolver.openInputStream(uri)?.use { it.readBytes() }
             ?: throw ApiException("无法读取图片")
@@ -5909,6 +5930,7 @@ class Repo(private val context: Context, private val store: Store) {
         description: String? = null,
         membership: Membership = Membership.None,
     ): User {
+        PeacePolicy.requireWritable("修改个人资料")
         if (guest) throw ApiException(LOGIN_REQUIRED)
         val trimmedName = screenName?.trim()
         if (screenName != null && trimmedName.isNullOrEmpty()) {
@@ -6009,6 +6031,7 @@ class Repo(private val context: Context, private val store: Store) {
         mimeType: String = "image/jpeg",
         cropWidth: Int = 720,
     ): User {
+        PeacePolicy.requireWritable("修改头像")
         if (guest) throw ApiException(LOGIN_REQUIRED)
         if (!isClientChannel()) {
             throw ProfileWebFallbackException("当前登录方式暂不支持直接上传头像，请前往微博网页版更换")
@@ -6041,6 +6064,7 @@ class Repo(private val context: Context, private val store: Store) {
         bytes: ByteArray,
         fileName: String = "cover.jpg",
     ): User {
+        PeacePolicy.requireWritable("修改主页封面")
         if (guest) throw ApiException(LOGIN_REQUIRED)
         if (!isClientChannel()) {
             throw ProfileWebFallbackException("当前登录方式暂不支持直接更换背景图，请前往微博网页版修改")

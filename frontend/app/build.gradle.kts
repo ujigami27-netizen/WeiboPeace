@@ -13,7 +13,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.mibo.app"
+        applicationId = "io.github.ujigami27.weibopeace"
         minSdk = 33
         targetSdk = 37
         versionCode = 133

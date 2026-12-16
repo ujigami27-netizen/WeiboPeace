@@ -1,5 +1,7 @@
 package com.mibo.app.screen
 
+import com.mibo.app.peace.PeacePolicy
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -164,7 +166,7 @@ fun WebScreen(nav: NavState, url: String, title: String) {
                     }
                 },
                 onPageFinished = { finishedUrl ->
-                    if (isShopGoodsPage(finishedUrl)) {
+                    if (!PeacePolicy.SHOP_JUMP_ALWAYS_BLOCKED && isShopGoodsPage(finishedUrl)) {
                         webView?.evaluateJavascript(SHOP_GOODS_AUTO_JUMP_JS, null)
                     } else if (isExternalShopLink(finishedUrl) && attemptedShopLandings.add(finishedUrl)) {
                         // 302 一跳直达的落地页不会再过 onUrlLoading（如 dpurl.cn → click.meituan.com），
