@@ -1948,8 +1948,7 @@ private fun SegmentedTabRow(
     }
     var dragOffsetPx by remember { mutableFloatStateOf(0f) }
     val maxOffset = segmentWidth * (count - 1).coerceAtLeast(0)
-    val stretchSeg = (abs(posAnim.velocity) * 0.12f).coerceAtMost(0.6f)
-    val indicatorWidth = segmentWidth * (1f + stretchSeg)
+    val indicatorWidth = segmentWidth
     val indicatorX = (segmentWidth * (posAnim.value + 0.5f) - indicatorWidth / 2 +
         with(density) { dragOffsetPx.toDp() })
         .coerceIn(0.dp, maxOffset + segmentWidth - indicatorWidth)
@@ -1966,11 +1965,7 @@ private fun SegmentedTabRow(
         modifier
             .height(45.dp)
             .observePress { topPressed = it }
-            .graphicsLayer {
-                val scale = 1f + 0.035f * topPressProgress
-                scaleX = scale
-                scaleY = scale
-            },
+,
     ) {
         // 背景单独一层：透明度滑杆乘在整层玻璃上（graphicsLayer），内容不跟着淡；
         // 只传 glassPanel 的 alpha 只调染色、模糊层仍不透明，滑杆没生效（v2.32 修复）。
@@ -2000,12 +1995,9 @@ private fun SegmentedTabRow(
                                 shading = false,
                             )
                     } else {
-                        Modifier.background(
-                            scheme.surfaceContainer.copy(
-                                alpha = App.settings.barGlassAlpha,
-                            ),
-                            shape,
-                        )
+                        Modifier
+                            .background(scheme.surfaceContainer, shape)
+                            .border(0.5.dp, scheme.outline, shape)
                     },
                 )
                 // 外层大胶囊也要 HDR，三个按钮框各自也有（用户定）。
@@ -2018,15 +2010,9 @@ private fun SegmentedTabRow(
                 .offset(x = indicatorX)
                 .width(indicatorWidth)
                 .fillMaxHeight()
-                .graphicsLayer {
-                    scaleX = 1f + 0.06f * topPressProgress
-                    scaleY = 1f + 0.10f * topPressProgress
-                }
                 .clip(shape)
-                // 选中格衬底：带透明度的强调色填充 + 同色半透明轮廓（参考微信底栏选中态
-                // 那种淡淡的彩色胶囊），配选中文字变强调色，一眼能分清选中的是哪格。
-                .background(scheme.primary.copy(alpha = 0.15f))
-                .border(1.5.dp, scheme.primary.copy(alpha = 0.55f), shape),
+                // Miuix 规范选中胶囊：无边框柔和强调容器填充
+                .background(scheme.tertiaryContainer),
         )
         Row(
             Modifier.pointerInput(count, segmentWidthPx) {
@@ -2551,20 +2537,11 @@ fun FloatingBottomBar(
                     .height(44.dp)
                     .align(Alignment.CenterStart)
                     .graphicsLayer {
-                        val stretch = if (dragging) {
-                            dragStretch.floatValue
-                        } else {
-                            (abs(indicatorPos.velocity) * 0.10f).coerceAtMost(0.45f)
-                        }
-                        // 滑动拉伸压扁与按压胀大叠加；当前页不在横栏时 alpha 淡出。
-                        scaleX = (1f + stretch) * (1f + 0.06f * barPressProgress)
-                        scaleY = (1f - stretch * 0.35f) *
-                            (1f + 0.10f * barPressProgress)
                         alpha = indicatorAlpha
                     }
                     .clip(RoundedCornerShape(50))
-                    .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.15f))
-                    .border(1.5.dp, MiuixTheme.colorScheme.primary.copy(alpha = 0.55f), RoundedCornerShape(50)),
+                    // Miuix 规范底栏选中胶囊：无边框柔和强调容器填充
+                    .background(MiuixTheme.colorScheme.tertiaryContainer),
             )
             Row(
                 modifier = Modifier.bottomBarSwipeSelect(
@@ -2681,32 +2658,10 @@ fun FloatingBottomBar(
             } else {
                 FloatingNavigationBar(
                     horizontalOutSidePadding = (sideMargin / barScale).dp,
-                    shadowElevation = 0.dp,
-                    // modifier 落在组件的胶囊 Row 上：按压观察 + 整条胀大，
-                    // 玻璃面随之一起缩放；graphicsLayer 不改布局尺寸。
+                    shadowElevation = FloatingNavigationBarDefaults.ShadowElevation,
                     modifier = Modifier
-                        .observePress { barPressed = it }
-                        .graphicsLayer {
-                            val scale = 1f + 0.04f * barPressProgress
-                            scaleX = scale
-                            scaleY = scale
-                        }
-                        .then(
-                            if (glassActive) {
-                                Modifier.coolBarGlassPanel(
-                                    backdrop, isDark, 50.dp,
-                                    pressProgress = barPressProgress,
-                                )
-                            } else {
-                                Modifier
-                            },
-                        ),
-                    color = if (glassActive) {
-                        Color.Transparent
-                    } else {
-                        // 玻璃不可用时回退实色胶囊，透明度仍跟随滑杆。
-                        MiuixTheme.colorScheme.surfaceContainer.copy(alpha = App.settings.barGlassAlpha)
-                    },
+                        .border(0.5.dp, MiuixTheme.colorScheme.outline, RoundedCornerShape(50)),
+                    color = MiuixTheme.colorScheme.surfaceContainer,
                     horizontalAlignment = Alignment.Start,
                     defaultWindowInsetsPadding = false,
                 ) { barRow() }
@@ -2981,7 +2936,7 @@ private fun ProfileCircleButton(
     val background = if (glassActive && backdrop != null) {
         Modifier.coolBarGlassPanel(backdrop, isDark, 26.dp)
     } else {
-        Modifier.background(colorScheme.surfaceContainer.copy(alpha = App.settings.barGlassAlpha), CircleShape)
+        Modifier.background(colorScheme.surfaceContainer, CircleShape).border(0.5.dp, colorScheme.outline, CircleShape)
     }
     // 外层 Box 不裁剪：未读角标要探出圆钮右上角，裁剪只套在圆钮本体上。
     Box(modifier = modifier.size(52.dp)) {
@@ -3077,16 +3032,14 @@ private fun ExpandCircleButton(
         animationSpec = spring(dampingRatio = 0.6f, stiffness = 400f),
         label = "expandPressProgress",
     )
-    val background = if (glassActive && backdrop != null) {
-        Modifier.coolBarGlassPanel(backdrop, isDark, 26.dp, pressProgress = pressProgress)
-    } else {
-        Modifier.background(colorScheme.surfaceContainer.copy(alpha = App.settings.barGlassAlpha), CircleShape)
-    }
+    val background = Modifier
+        .background(colorScheme.surfaceContainer, CircleShape)
+        .border(0.5.dp, colorScheme.outline, CircleShape)
     Box(
         modifier = modifier
             .size(52.dp)
             .graphicsLayer {
-                val scale = 1f + 0.12f * pressProgress
+                val scale = 1f - 0.04f * pressProgress
                 scaleX = scale
                 scaleY = scale
             }
@@ -3162,7 +3115,7 @@ private fun GlassCircleButton(
     val background = if (glassActive && backdrop != null) {
         Modifier.coolBarGlassPanel(backdrop, isDark, 26.dp)
     } else {
-        Modifier.background(colorScheme.surfaceContainer.copy(alpha = App.settings.barGlassAlpha), CircleShape)
+        Modifier.background(colorScheme.surfaceContainer, CircleShape).border(0.5.dp, colorScheme.outline, CircleShape)
     }
     Box(
         modifier = modifier

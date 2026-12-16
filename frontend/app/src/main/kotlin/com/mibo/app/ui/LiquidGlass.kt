@@ -34,8 +34,8 @@ import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 val LocalLiquidBackdrop = compositionLocalOf<LayerBackdrop?> { null }
 
 /** 液态玻璃是否生效：开关开且当前页面提供了 Kyant backdrop。 */
-fun liquidGlassActive(backdrop: LayerBackdrop?): Boolean =
-    App.settings.liquidGlass && backdrop != null
+/** 微博Peace 严格统一 Miuix 原生质感，禁用液态玻璃折射层。 */
+fun liquidGlassActive(backdrop: LayerBackdrop?): Boolean = false
 
 /**
  * 脚手架页（草稿 / 账号 / 发布 / 网页 / 登录 / 安全验证）的玻璃采样宿主：

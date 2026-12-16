@@ -331,22 +331,22 @@ class Settings(context: Context) {
     )
         private set
 
-    /** 实际玻璃 alpha = 1 − 透明度，四处主题（液态/高透/Miuix/实色）共用。 */
-    val barGlassAlpha: Float get() = (1f - barGlassTransparency).coerceIn(0f, 1f)
+    /** 微博Peace 统一采用 Miuix 100% 实色标准栏面，不再透字。 */
+    val barGlassAlpha: Float get() = 1f
 
     /**
      * HDR 玻璃高光：窗口切 HDR 色彩模式，顶栏/底栏玻璃框的描边画到约 1.35 倍
      * SDR 白的亮度（克制档，不夸张）。默认开，设置里可关；关掉窗口回 SDR。
      */
-    var hdrGlassHighlight by mutableStateOf(sp.getBoolean("hdr_glass_highlight", true))
+    var hdrGlassHighlight by mutableStateOf(false)
         private set
 
     /** 高透：顶/底栏改走 HyperOS 系统柔光玻璃材质，非小米或失败回退 Miuix 玻璃。默认关，参数写死（克制档）。 */
-    var systemGlassExperimental by mutableStateOf(sp.getBoolean("system_glass_experimental_v2", false))
+    var systemGlassExperimental by mutableStateOf(false)
         private set
 
     /** 液态玻璃：顶/底栏改走 Kyant backdrop 折射材质。新装默认开，与高透互斥。 */
-    var liquidGlass by mutableStateOf(sp.getBoolean("liquid_glass", true))
+    var liquidGlass by mutableStateOf(false)
         private set
 
     /**

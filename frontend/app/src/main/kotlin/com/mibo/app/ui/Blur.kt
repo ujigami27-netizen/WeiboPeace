@@ -59,7 +59,8 @@ val LocalBackdrop = compositionLocalOf<LayerBackdrop?> { null }
  * [bottomEdgeOnly] 用于整幅顶栏：只画底部一条发丝线，不画整圈（整圈会被看成分割线）。
  */
 fun Modifier.hdrGlassEdge(cornerRadius: Dp, isDark: Boolean, bottomEdgeOnly: Boolean = false): Modifier {
-    if (!App.settings.hdrGlassHighlight) return this
+    // 微博Peace 严格遵循 Miuix 规范，禁用非标 HDR 亮边
+    return this
     // drawWithContent 且先画内容再画边：横栏胶囊的组件底色在 modifier 之后绘制，
     // drawBehind 的边会被盖住（竖列圆钮无此层所以亮、横栏不亮，用户真机点名）。
     return drawWithContent {
@@ -106,7 +107,7 @@ fun Modifier.hdrGlassEdge(cornerRadius: Dp, isDark: Boolean, bottomEdgeOnly: Boo
  * 窗口 HDR 模式下比 SDR 白亮一截；开关关时原样返回。
  */
 fun hdrBoost(color: Color, isDark: Boolean): Color {
-    if (!App.settings.hdrGlassHighlight) return color
+    return color
     val c = color.convert(androidx.compose.ui.graphics.colorspace.ColorSpaces.ExtendedSrgb)
     return Color(
         c.red * 1.25f, c.green * 1.25f, c.blue * 1.25f, c.alpha,
@@ -116,7 +117,8 @@ fun hdrBoost(color: Color, isDark: Boolean): Color {
 
 /** 模糊效果恒定开启（原设置开关已按用户要求去掉）：顶栏与玻璃面始终采样 backdrop。 */
 @Composable
-fun blurEffectsEnabled(): Boolean = true
+/** 微博Peace 严格遵循 Miuix 标准实色表面规范，关闭跨层玻璃模糊录制。 */
+fun blurEffectsEnabled(): Boolean = false
 
 /** 模糊关掉时连 backdrop 的录制一起省掉：没人采样它，这个图层每帧重录就是纯浪费。 */
 fun Modifier.layerBackdropIf(enabled: Boolean, backdrop: LayerBackdrop): Modifier =
@@ -335,8 +337,8 @@ fun AppBarSurface(
             Modifier
                 .then(materialLayerSize(statusBarTop, materialStatusBarOnly, liquidFullBar))
                 .drawBehind {
-                    // 无玻璃时实色也要跟随透明度滑杆，否则滑杆在此分支完全没生效。
-                    val alpha = scrollFraction().coerceIn(0f, 1f) * App.settings.barGlassAlpha
+                    // Miuix 标准实色顶栏：随滚动平滑显现与页面一致的底色
+                    val alpha = scrollFraction().coerceIn(0f, 1f)
                     if (alpha > 0f) {
                         drawRoundRect(
                             containerColor,

@@ -1,8 +1,11 @@
 package com.mibo.app.peace
 
+import androidx.compose.ui.unit.dp
 import com.mibo.app.data.Updater
+import com.mibo.app.ui.AppBarGlassExtraHeight
 import com.mibo.app.ui.PEACE_WEIBO_RED_DARK
 import com.mibo.app.ui.PEACE_WEIBO_RED_LIGHT
+import com.mibo.app.ui.liquidGlassActive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -11,7 +14,7 @@ import java.io.File
 
 /**
  * 独立 Fork 防回归守卫测试：
- * 保证每次同步上游或发版前，更新源、零莫奈、零分享、零网盘更新与独立包名均未被污染。
+ * 保证每次同步上游或发版前，更新源、零莫奈、零分享、零网盘更新、独立包名及纯 Miuix 视觉统一规范均未被污染。
  */
 class PeaceForkConfigTest {
 
@@ -36,6 +39,20 @@ class PeaceForkConfigTest {
         val themeKt = File(appRoot(), "src/main/kotlin/com/mibo/app/ui/Theme.kt").readText()
         assertFalse("Theme.kt must not reference system_accent1", themeKt.contains("system_accent1"))
         assertFalse("Theme.kt must not contain monetStyleArgb", themeKt.contains("monetStyleArgb"))
+        assertTrue("Theme.kt must use official Miuix lightColorScheme()", themeKt.contains("lightColorScheme()"))
+        assertTrue("Theme.kt must use official Miuix darkColorScheme()", themeKt.contains("darkColorScheme()"))
+
+        val pageUtilsKt = File(appRoot(), "src/main/kotlin/com/mibo/app/ui/PageUtils.kt").readText()
+        assertFalse("PageUtils.kt must not override Miuix dark OLED black with #303030", pageUtilsKt.contains("0xFF303030"))
+    }
+
+    @Test
+    fun miuixUnifiedSurfacesHaveZeroLiquidGlassOrLegacyBorders() {
+        assertEquals(0.dp, AppBarGlassExtraHeight)
+        assertFalse("Liquid glass must remain disabled", liquidGlassActive(null))
+
+        val shellKt = File(appRoot(), "src/main/kotlin/com/mibo/app/ui/Shell.kt").readText()
+        assertFalse("Top/bottom indicator pills must not use colored 1.5dp borders", shellKt.contains("primary.copy(alpha = 0.55f)"))
     }
 
     @Test
@@ -44,8 +61,12 @@ class PeaceForkConfigTest {
         assertFalse("Adaptive icon must omit <monochrome> to disable Monet", launcherXml.contains("<monochrome"))
         val lightColors = File(appRoot(), "src/main/res/values/colors.xml").readText()
         val nightColors = File(appRoot(), "src/main/res/values-night/colors.xml").readText()
+        assertTrue(lightColors.contains("""name="ic_launcher_background">#FFFFFF"""))
         assertTrue(lightColors.contains("#E6162D"))
-        assertTrue(nightColors.contains("#FF5C6C"))
+        assertTrue(lightColors.contains("#FF8200"))
+        assertTrue(nightColors.contains("""name="ic_launcher_background">#1C1C1E"""))
+        assertTrue(nightColors.contains("#F22C42"))
+        assertTrue(nightColors.contains("#FF951A"))
     }
 
     @Test

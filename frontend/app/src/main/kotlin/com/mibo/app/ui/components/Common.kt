@@ -483,19 +483,14 @@ fun GlassCircleButton(
     )
     // 只在液态开时走折射面板（高透由 SystemGlassBackground 层承担）；
     // 两套都关保持原实色盘，不变成 Miuix 玻璃。
-    val background = if (liquidGlassActive(LocalLiquidBackdrop.current) && backdrop != null) {
-        Modifier.coolBarGlassPanel(backdrop, isDark, size / 2, pressProgress = pressProgress)
-    } else {
-        Modifier.background(
-            scheme.surfaceContainer.copy(alpha = App.settings.barGlassAlpha),
-            CircleShape,
-        )
-    }
+    val background = Modifier
+        .background(scheme.surfaceContainer, CircleShape)
+        .border(0.5.dp, scheme.outline, CircleShape)
     Box(
         modifier = modifier
             .size(size)
             .graphicsLayer {
-                val scale = 1f + 0.12f * pressProgress
+                val scale = 1f - 0.04f * pressProgress
                 scaleX = scale
                 scaleY = scale
             }

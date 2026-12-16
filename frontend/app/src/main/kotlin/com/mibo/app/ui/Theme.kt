@@ -29,18 +29,13 @@ internal fun Context.findActivity(): Activity? {
     return ctx as? Activity
 }
 
-/**
- * The light page surface. The light scheme pairs a white card with this grey page; leaving the
- * page white made every card invisible and the app look like one flat sheet.
- */
-private val LightPage = Color(0xFFF0F1F2)
-
-/** 微博Peace 静态经典微博红（禁用莫奈动态取色，深浅色均满足 WCAG AA+ 对比度）。 */
+/** 微博Peace 静态经典微博红（严格遵循 Miuix 官方深浅色中性基底，禁用莫奈动态取色）。 */
 internal const val PEACE_WEIBO_RED_LIGHT: Int = 0xFFE6162D.toInt()
 internal const val PEACE_WEIBO_RED_DARK: Int = 0xFFFF5C6C.toInt()
 
 /**
- * 在保留中性页面与卡片底色的前提下，仅把强调色家族替换成指定静态强调色。
+ * 在完整保留 Miuix 官方页面与卡片中性色阶（浅色 #F7F7F7/#FFFFFF，深色 #000000/#242424）
+ * 的前提下，仅把强调色家族替换成指定静态强调色。
  */
 internal fun Colors.withAccent(
     accentArgb: Int,
@@ -63,9 +58,9 @@ internal fun Colors.withAccent(
         disabledPrimarySlider = primaryColor.copy(alpha = 0.30f),
         primaryContainer = container,
         onPrimaryContainer = onPrimaryColor,
-        tertiaryContainer = primaryColor.copy(alpha = if (dark) 0.25f else 0.15f),
+        tertiaryContainer = primaryColor.copy(alpha = if (dark) 0.20f else 0.12f),
         onTertiaryContainer = primaryColor,
-        tertiaryContainerVariant = primaryColor.copy(alpha = if (dark) 0.25f else 0.15f),
+        tertiaryContainerVariant = primaryColor.copy(alpha = if (dark) 0.20f else 0.12f),
         sliderKeyPointForeground = lerp(primaryColor, Color.White, if (dark) 0.30f else 0.43f),
     )
 }
@@ -87,7 +82,8 @@ fun MiboTheme(content: @Composable () -> Unit) {
                 2 -> ColorSchemeMode.Dark
                 else -> ColorSchemeMode.System
             },
-            lightColors = lightColorScheme(background = LightPage)
+            // 严格使用 Miuix 官方 lightColorScheme() (#F7F7F7/#FFFFFF) 与 darkColorScheme() (#000000/#242424)
+            lightColors = lightColorScheme()
                 .withAccent(PEACE_WEIBO_RED_LIGHT, dark = false),
             darkColors = darkColorScheme()
                 .withAccent(PEACE_WEIBO_RED_DARK, dark = true),

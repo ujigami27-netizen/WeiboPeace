@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ic_launcher_background">#1C1617</color>
-    <color name="ic_launcher_foreground">#FF5C6C</color>
+    <color name="ic_launcher_background">#1C1C1E</color>
+    <color name="ic_weibo_body">#F22C42</color>
+    <color name="ic_weibo_signal">#FF951A</color>
+    <color name="ic_weibo_sclera">#FFFFFF</color>
+    <color name="ic_weibo_pupil">#1F1F1F</color>
+    <color name="splash_background">#000000</color>
 </resources>

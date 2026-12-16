@@ -22,7 +22,8 @@ import androidx.compose.ui.unit.dp
  * 玻璃顶栏材质往栏底以下多画的那一段（原 COUI AppBarBlurOverlayDefaults.ExtraHeight）。
  * Miuix 没有对应常量，这里取近似值：首行内容要让过这段才不会被渐隐模糊带糊住。
  */
-internal val AppBarGlassExtraHeight: Dp = 24.dp
+/** 微博Peace 统一采用 Miuix 标准实色顶栏，无玻璃向下溢出带。 */
+internal val AppBarGlassExtraHeight: Dp = 0.dp
 
 private const val PhoneMaxShortEdgeDp = 600f
 /** 与 COUI `GalleryDensityDefaults.ShortEdgeDp` 对齐，不直接引用其 JVM 类以便在 JDK 17 单测下运行。 */
