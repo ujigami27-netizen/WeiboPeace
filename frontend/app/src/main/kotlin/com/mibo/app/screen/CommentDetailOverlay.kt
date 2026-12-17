@@ -1,6 +1,10 @@
 package com.mibo.app.screen
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.ui.graphics.graphicsLayer
+import top.yukonga.miuix.kmp.glass.GlassMotion
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -144,11 +148,44 @@ internal fun CommentDetailOverlay(
     var displayedRoot by remember { mutableStateOf<Comment?>(null) }
     if (root != null) displayedRoot = root
 
-    BackHandler(enabled = root != null) { onClose() }
+    val backProgress = remember { Animatable(0f) }
+    val backScope = rememberCoroutineScope()
+    val backClipShape = remember { RoundedCornerShape(16.dp) }
+    LaunchedEffect(root) {
+        if (root != null) backProgress.snapTo(0f)
+    }
+    if (App.settings.predictiveBack) {
+        PredictiveBackHandler(enabled = root != null) { events ->
+            try {
+                events.collect { event ->
+                    backProgress.snapTo(event.progress.coerceIn(0f, 1f))
+                }
+                onClose()
+            } catch (cancelled: CancellationException) {
+                backScope.launch { backProgress.animateTo(0f, GlassMotion.default()) }
+                throw cancelled
+            }
+        }
+    } else {
+        BackHandler(enabled = root != null) { onClose() }
+    }
 
     AnimatedVisibility(
         visible = root != null,
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                val bp = backProgress.value.coerceIn(0f, 1f)
+                if (bp > 0.001f) {
+                    translationX = bp * size.width * 0.30f
+                    val scale = 1f - bp * 0.05f
+                    scaleX = scale
+                    scaleY = scale
+                    alpha = 1f - bp * 0.35f
+                    shape = backClipShape
+                    clip = true
+                }
+            },
         enter = slideInVertically(
             animationSpec = tween(durationMillis = 280, easing = ExpandEasing),
             initialOffsetY = { it },

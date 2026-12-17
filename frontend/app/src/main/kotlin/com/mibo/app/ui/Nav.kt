@@ -20,6 +20,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import com.mibo.app.App
+import top.yukonga.miuix.kmp.glass.GlassMotion
 import com.mibo.app.data.NotificationTab
 import com.mibo.app.data.ProbeLog
 import com.mibo.app.data.Pic
@@ -122,7 +123,7 @@ internal object MiboPredictiveBackMotion {
         tween(millis, easing = FastOutSlowInEasing)
 
     fun flingReturnSpringSpec(): AnimationSpec<Offset> =
-        spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow)
+        GlassMotion.default()
 }
 
 sealed interface Route {

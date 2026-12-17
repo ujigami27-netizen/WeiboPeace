@@ -67,7 +67,10 @@ object PeaceNetworkInterceptor : Interceptor {
                     p.contains("/upload_img") ||
                     p.contains("/uniupload") ||
                     p.contains("/fileplatform") ||
-                    p.contains("/multimedia/upload")
+                    p.contains("/multimedia/upload") ||
+                    p.contains("/mss/media_upload") ||
+                    p.contains("/direct_messages/upload_pic") ||
+                    p.contains("/api/chat/upload")
                 )
         },
         Rule("supertopic_checkin", "超话签到") { _, p, q ->

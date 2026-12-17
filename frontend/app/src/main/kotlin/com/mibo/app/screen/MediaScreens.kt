@@ -4201,11 +4201,10 @@ private fun WebVideoPlayer(
         }
     }
 
-    BackHandler {
+    BackHandler(enabled = customView != null || canGoBack) {
         when {
             customView != null -> customCallback?.onCustomViewHidden()
             canGoBack -> webView?.goBack()
-            else -> nav.pop()
         }
     }
 

@@ -1,6 +1,7 @@
 package com.mibo.app.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
@@ -228,6 +229,7 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -620,6 +622,7 @@ fun MainShell(nav: NavState) {
     var feedSearchQuery by remember { mutableStateOf("") }
     var feedSearchExpanded by remember { mutableStateOf(false) }
     val panelAlpha = remember { Animatable(0f) }
+    val searchBackProgress = remember { Animatable(0f) }
     val panelMounted by remember {
         derivedStateOf {
             feedSearchExpanded || panelAlpha.value > 0.001f
@@ -729,6 +732,7 @@ fun MainShell(nav: NavState) {
                 animationSpec = tween(durationMillis = SearchPanelFadeMillis, easing = PanelOutEasing),
             )
             if (!feedSearchExpanded) {
+                searchBackProgress.snapTo(0f)
                 homeResultsState.clearResults()
                 feedSearchQuery = ""
                 discoverState.clearEditing()
@@ -1185,6 +1189,7 @@ fun MainShell(nav: NavState) {
                 searchBackdrop = searchBackdrop,
                 searchExpanded = feedSearchExpanded,
                 panelAlpha = { panelAlpha.value },
+                backProgress = { searchBackProgress.value },
                 searchQuery = feedSearchQuery,
                 showingResults = searchShowingResults,
                 discoverState = discoverState,
@@ -1272,13 +1277,23 @@ fun MainShell(nav: NavState) {
         }
     }
 
-    val inHomeSearchResults =
-        nav.stack.size == 1 && tab == 0 && feedSearchExpanded && homeResultsState.submitted.isNotEmpty()
-    // 搜索面板开着时按返回 = 关面板回主页，而不是退出应用（结果页、发现页都一样）。
-    if (nav.stack.size == 1 && tab == 0 && feedSearchExpanded) {
+    // 搜索面板开着时统一接入预测返回手势（不再与 Root 的 MiboPredictiveBackHandler 重复注册竞争）
+    val searchBackEnabled = nav.stack.size == 1 && tab == 0 && feedSearchExpanded
+    if (App.settings.predictiveBack) {
+        PredictiveBackHandler(enabled = searchBackEnabled) { events ->
+            try {
+                events.collect { event ->
+                    searchBackProgress.snapTo(event.progress.coerceIn(0f, 1f))
+                }
+                cancelFeedSearch()
+            } catch (cancelled: CancellationException) {
+                scope.launch { searchBackProgress.animateTo(0f, GlassMotion.default()) }
+                throw cancelled
+            }
+        }
+    } else if (searchBackEnabled) {
         BackHandler { cancelFeedSearch() }
     }
-    key(feedSearchExpanded, inHomeSearchResults) { MiboPredictiveBackHandler(nav) }
 
     if (showNearbyCityPicker) {
         NearbyCityPickerDialog(
@@ -1579,6 +1594,7 @@ private fun HomeSearchOverlay(
     searchBackdrop: LayerBackdrop,
     searchExpanded: Boolean,
     panelAlpha: () -> Float,
+    backProgress: () -> Float = { 0f },
     searchQuery: String,
     showingResults: Boolean,
     discoverState: SearchDiscoverState,
@@ -1636,7 +1652,16 @@ private fun HomeSearchOverlay(
             Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    alpha = panelAlpha().coerceIn(0f, 1f)
+                    val bp = backProgress().coerceIn(0f, 1f)
+                    alpha = panelAlpha().coerceIn(0f, 1f) * (1f - bp * 0.35f)
+                    if (bp > 0.001f) {
+                        translationX = bp * size.width * 0.25f
+                        val scale = 1f - bp * 0.05f
+                        scaleX = scale
+                        scaleY = scale
+                        shape = RoundedCornerShape(16.dp)
+                        clip = true
+                    }
                 }
                 .layerBackdropIf(blur, searchBackdrop)
                 .background(surfaceColor)

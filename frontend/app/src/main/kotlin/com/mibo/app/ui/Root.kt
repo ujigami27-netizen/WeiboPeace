@@ -600,9 +600,26 @@ fun MiboPredictiveBackHandler(nav: NavState) {
         }
 
         if (entry.growsFromImage) {
-            events.collect { }
-            if (nav.stack.lastOrNull() === entry && !entry.exiting) {
-                nav.pop()
+            val token = ++entry.previewGeneration
+            entry.previewReturnJob?.cancelAndJoin()
+            entry.previewReturnJob = null
+            entry.progress.stop()
+            val startProgress = entry.progress.value
+            entry.previewing = true
+            try {
+                events.collect { event ->
+                    val shrunk = (startProgress * (1f - event.progress.coerceIn(0f, 1f) * 0.5f))
+                        .coerceAtLeast(0.45f)
+                    entry.progress.snapTo(shrunk)
+                }
+                if (entry.previewGeneration == token && !entry.exiting && nav.stack.lastOrNull() === entry) {
+                    nav.pop()
+                }
+            } catch (cancelled: CancellationException) {
+                if (entry.previewGeneration == token && !entry.exiting && nav.stack.lastOrNull() === entry) {
+                    previewScope.restoreRoutePreview(entry, token, 0f)
+                }
+                throw cancelled
             }
             return@PredictiveBackHandler
         }

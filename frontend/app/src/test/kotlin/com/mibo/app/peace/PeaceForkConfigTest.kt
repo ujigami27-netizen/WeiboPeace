@@ -127,4 +127,23 @@ class PeaceForkConfigTest {
         val composerKt = File(appRoot(), "src/main/kotlin/com/mibo/app/ui/components/ComposerBottomSheet.kt").readText()
         assertFalse("ComposerBottomSheet must not use 0.35f jelly spring", composerKt.contains("dampingRatio = 0.35f"))
     }
+
+    @Test
+    fun unifiedPredictiveBackAndDefenseInDepthMediaUploadGuards() {
+        val shellKt = File(appRoot(), "src/main/kotlin/com/mibo/app/ui/Shell.kt").readText()
+        assertTrue("HomeSearchOverlay must support PredictiveBackHandler", shellKt.contains("PredictiveBackHandler(enabled = searchBackEnabled)"))
+        assertFalse("Shell must not register duplicate MiboPredictiveBackHandler", shellKt.contains("MiboPredictiveBackHandler(nav)"))
+
+        val commentOverlayKt = File(appRoot(), "src/main/kotlin/com/mibo/app/screen/CommentDetailOverlay.kt").readText()
+        assertTrue("CommentDetailOverlay must support PredictiveBackHandler", commentOverlayKt.contains("PredictiveBackHandler(enabled = root != null)"))
+
+        val webScreensKt = File(appRoot(), "src/main/kotlin/com/mibo/app/screen/WebScreens.kt").readText()
+        assertFalse("WebScreens must not unconditionally intercept back when !canGoBack", webScreensKt.contains("BackHandler {"))
+        assertFalse("LoginWebScreen must not intercept nav.stack.size > 1 over predictive back", webScreensKt.contains("BackHandler(enabled = canGoBack || nav.stack.size > 1)"))
+
+        PeacePolicy.resetForTest()
+        assertTrue(PeaceNetworkInterceptor.matchBlocked("POST", "https://upload.api.weibo.com/2/mss/media_upload.json") != null)
+        assertTrue(PeaceNetworkInterceptor.matchBlocked("POST", "https://api.weibo.com/webim/2/direct_messages/upload_pic.json") != null)
+        assertTrue(PeaceNetworkInterceptor.matchBlocked("POST", "https://m.weibo.cn/api/chat/upload") != null)
+    }
 }

@@ -82,8 +82,9 @@ fun WebScreen(nav: NavState, url: String, title: String) {
             ?.takeIf { it.startsWith("http://", true) || it.startsWith("https://", true) }
             ?: url
 
-    BackHandler {
-        if (canGoBack) webView?.goBack() else nav.pop()
+    // 仅在 WebView 内部可回退时拦截；到达首屏后交回 Root 的 MiboPredictiveBackHandler 触发完整预测返回动画
+    BackHandler(enabled = canGoBack) {
+        webView?.goBack()
     }
 
     PageGlassBackdropHost {
@@ -222,9 +223,8 @@ fun LoginScreen(nav: NavState, addAccount: Boolean, fresh: Boolean = false, relo
         }
     }
 
-    BackHandler(enabled = canGoBack || nav.stack.size > 1) {
-        if (canGoBack) webView?.goBack()
-        else if (nav.stack.size > 1) nav.pop()
+    BackHandler(enabled = canGoBack) {
+        webView?.goBack()
     }
 
     PageGlassBackdropHost {
