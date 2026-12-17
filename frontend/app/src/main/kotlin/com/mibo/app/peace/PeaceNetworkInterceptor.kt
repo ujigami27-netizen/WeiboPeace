@@ -50,7 +50,8 @@ object PeaceNetworkInterceptor : Interceptor {
             m in writeMethods && (
                 p.endsWith("/direct_messages/create") ||
                     p.contains("/api/chat/send") ||
-                    p.contains("/api/groupchat/send")
+                    p.contains("/api/groupchat/send") ||
+                    (p.contains("/webim/") && p.contains("send_message"))
                 )
         },
         Rule("profile_edit", "修改个人资料/头像/封面") { m, p, _ ->
@@ -70,11 +71,14 @@ object PeaceNetworkInterceptor : Interceptor {
                     p.contains("/multimedia/upload") ||
                     p.contains("/mss/media_upload") ||
                     p.contains("/direct_messages/upload_pic") ||
-                    p.contains("/api/chat/upload")
+                    p.contains("/api/chat/upload") ||
+                    p.contains("/interface/upload.php")
                 )
         },
         Rule("supertopic_checkin", "超话签到") { _, p, q ->
             p.contains("/super/checkin") ||
+                p.contains("/super/active_checkin") ||
+                p.contains("/chaohua/page/checkin") ||
                 (p.contains("button") && (q.contains("checkin", ignoreCase = true) || p.contains("checkin", ignoreCase = true)))
         },
         Rule("report_spam", "举报/投诉") { _, p, _ ->

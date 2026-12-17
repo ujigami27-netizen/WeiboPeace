@@ -1,8 +1,6 @@
 package com.mibo.app.screen
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -100,6 +98,7 @@ import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Refresh
 import top.yukonga.miuix.kmp.squircle.squircleBackground
+import top.yukonga.miuix.kmp.glass.GlassMotion
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
@@ -567,7 +566,7 @@ private fun NotificationTabRow(
     // 首次组合直接落在当前选中格上（remember 初值），之后每次选中变化才滑动过去。
     val indicatorPosition = remember { Animatable(selectedIndex.toFloat()) }
     LaunchedEffect(selectedIndex) {
-        indicatorPosition.animateTo(selectedIndex.toFloat(), tween(200, easing = LinearEasing))
+        indicatorPosition.animateTo(selectedIndex.toFloat(), GlassMotion.default())
     }
     BoxWithConstraints(
         modifier

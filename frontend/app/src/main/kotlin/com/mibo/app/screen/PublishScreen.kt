@@ -193,7 +193,8 @@ fun PublishScreen(nav: NavState, draft: String) {
         nav.pop()
     }
 
-    BackHandler {
+    // 仅在发布中或存在未保存草稿时拦截返回；空编辑页放行给 Root 触发完整预测返回手势
+    BackHandler(enabled = publishing || field.text.isNotBlank()) {
         if (!publishing) leave()
     }
 

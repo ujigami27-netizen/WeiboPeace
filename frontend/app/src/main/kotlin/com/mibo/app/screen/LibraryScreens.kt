@@ -96,6 +96,7 @@ import top.yukonga.miuix.kmp.icon.extended.Add
 import top.yukonga.miuix.kmp.icon.extended.Delete
 import top.yukonga.miuix.kmp.icon.extended.Search
 import top.yukonga.miuix.kmp.icon.extended.Refresh
+import top.yukonga.miuix.kmp.glass.GlassMotion
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import kotlinx.coroutines.launch
@@ -198,9 +199,13 @@ fun HistoryScreen(nav: NavState) {
     val filterRowHeight = with(LocalDensity.current) { filterRowPx.toDp() }
     val filterInset by animateDpAsState(
         targetValue = if (filterOpen) filterRowHeight else 0.dp,
-        animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
+        animationSpec = GlassMotion.default(),
         label = "historyFilterInset",
-   )
+    )
+    BackHandler(enabled = filterOpen) {
+        filterOpen = false
+        query = ""
+    }
     val shown = remember(history, query) {
         val key = query.trim()
         if (key.isEmpty()) history else history.filter { it.matches(key) }
@@ -600,7 +605,7 @@ private class NotificationSwipeState {
         get() = revealWidthPx > 0f && offset.value <= -revealWidthPx / 2f
 
     suspend fun close() {
-        offset.animateTo(0f, tween(durationMillis = 220, easing = FastOutSlowInEasing))
+        offset.animateTo(0f, GlassMotion.default())
     }
 }
 

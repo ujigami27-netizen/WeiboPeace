@@ -480,7 +480,11 @@ fun StatusCard(
         )
         VisibilityPickerDialog(
             selected = currentVisibility,
-            options = WeiboVisibility.modifyEntries,
+            options = if (PeacePolicy.isLocked()) {
+            WeiboVisibility.modifyEntries.filter { it != WeiboVisibility.Public }
+        } else {
+            WeiboVisibility.modifyEntries
+        },
             showGroups = false,
             onDismiss = { showVisibilityPicker = false },
             onPick = { picked ->

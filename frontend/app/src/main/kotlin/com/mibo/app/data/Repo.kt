@@ -3082,6 +3082,9 @@ class Repo(private val context: Context, private val store: Store) {
     // 成功后把新范围记进 visibilityOverrides，各处卡片即时回写，并清缓存
     // 免得重进列表还读到改之前的本体。
     suspend fun modifyVisible(status: Status, visibility: WeiboVisibility): StatusVisibility {
+        if (visibility == WeiboVisibility.Public) {
+            PeacePolicy.requireWritable("将微博设为公开可见")
+        }
         if (guest) throw ApiException(LOGIN_REQUIRED)
         val code = visibility.modifyVisibleCode
             ?: throw ApiException("这种可见范围不能事后修改，请在微博官方客户端操作")

@@ -310,7 +310,7 @@ private fun NotificationEntryRow(onClick: () -> Unit) {
                 Modifier
                     .size(8.dp)
                     // 未读点固定红色，不随强调色变化
-                    .background(Color(0xFFFF3B30), CircleShape),
+                    .background(MiuixTheme.colorScheme.error, CircleShape),
             )
         }
     }
@@ -365,7 +365,7 @@ private fun MessageRow(
                 Modifier
                     .size(8.dp)
                     // 未读点固定红色，不随强调色变化
-                    .background(Color(0xFFFF3B30), CircleShape),
+                    .background(MiuixTheme.colorScheme.error, CircleShape),
             )
         }
     }

@@ -15,15 +15,24 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mibo.app.data.FollowTag
+import com.mibo.app.ui.isDarkTheme
 import top.yukonga.miuix.kmp.basic.Text
 
 private class BadgeColors(val background: Color, val content: Color)
 
-/** 关注标记的三档配色：特别橙、悄悄紫、本地青。底色用实色，不用 alpha 叠，白卡和灰底上才不变色。 */
-private fun FollowTag.badgeColors(): BadgeColors = when (this) {
-    FollowTag.Special -> BadgeColors(Color(0xFFFFE9D2), Color(0xFF9A3D00))
-    FollowTag.Secret -> BadgeColors(Color(0xFFEFE6FF), Color(0xFF5B21B6))
-    FollowTag.Local -> BadgeColors(Color(0xFFD9F2EC), Color(0xFF0B5F58))
+/** 关注标记的三档配色：特别橙、悄悄紫、本地青。按深浅色主题分别提供高对比实色容器，避免深色模式下刺眼。 */
+private fun FollowTag.badgeColors(dark: Boolean): BadgeColors = if (dark) {
+    when (this) {
+        FollowTag.Special -> BadgeColors(Color(0xFF3E2610), Color(0xFFFFB76B))
+        FollowTag.Secret -> BadgeColors(Color(0xFF2D1E4A), Color(0xFFCBB2FF))
+        FollowTag.Local -> BadgeColors(Color(0xFF123632), Color(0xFF6FE3D5))
+    }
+} else {
+    when (this) {
+        FollowTag.Special -> BadgeColors(Color(0xFFFFE9D2), Color(0xFF9A3D00))
+        FollowTag.Secret -> BadgeColors(Color(0xFFEFE6FF), Color(0xFF5B21B6))
+        FollowTag.Local -> BadgeColors(Color(0xFFD9F2EC), Color(0xFF0B5F58))
+    }
 }
 
 /**
@@ -36,7 +45,7 @@ fun FollowTagBadge(
     compact: Boolean = false,
     height: Dp = if (compact) CompactBadgeHeight else RegularBadgeHeight,
 ) {
-    val colors = tag.badgeColors()
+    val colors = tag.badgeColors(isDarkTheme())
     val shape = badgeShape(compact)
     Box(
         modifier = modifier

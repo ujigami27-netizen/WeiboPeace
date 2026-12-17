@@ -1013,11 +1013,21 @@ internal fun CommentBadges(
 ) {
     if (badges.isEmpty() && fanTier.isNotBlank()) {
         Spacer(Modifier.width(4.dp))
-        val (bg, fg) = when {
-            fanTier.contains("钻") -> Color(0xFFEEE6FF) to Color(0xFF6B3FD9)
-            fanTier.contains("金") -> Color(0xFFFFF1D6) to Color(0xFFB45309)
-            fanTier.contains("挚爱") || fanTier.contains("真爱") -> Color(0xFFFFE6EE) to Color(0xFFC2185B)
-            else -> Color(0xFFE0F0FF) to Color(0xFF1D6FD8)
+        val dark = com.mibo.app.ui.isDarkTheme()
+        val (bg, fg) = if (dark) {
+            when {
+                fanTier.contains("钻") -> Color(0xFF2D1E4A) to Color(0xFFCBB2FF)
+                fanTier.contains("金") -> Color(0xFF3E290F) to Color(0xFFFFC966)
+                fanTier.contains("挚爱") || fanTier.contains("真爱") -> Color(0xFF441828) to Color(0xFFFF8DB3)
+                else -> Color(0xFF152E4A) to Color(0xFF7EC0FF)
+            }
+        } else {
+            when {
+                fanTier.contains("钻") -> Color(0xFFEEE6FF) to Color(0xFF6B3FD9)
+                fanTier.contains("金") -> Color(0xFFFFF1D6) to Color(0xFFB45309)
+                fanTier.contains("挚爱") || fanTier.contains("真爱") -> Color(0xFFFFE6EE) to Color(0xFFC2185B)
+                else -> Color(0xFFE0F0FF) to Color(0xFF1D6FD8)
+            }
         }
         Box(
             modifier = Modifier

@@ -18,29 +18,51 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Fetch upstream and open sync PR if ahead
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Fetch upstream and open 3-way sync PR if ahead
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git remote add upstream https://github.com/asoluya/mibo.git || git remote set-url upstream https://github.com/asoluya/mibo.git
           git fetch upstream main
-          AHEAD=$(git rev-list --count HEAD..upstream/main)
-          echo "Upstream ahead by $AHEAD commits"
+
+          BASE_SHA=$(tr -d '[:space:]' < .upstream-sync)
+          UPSTREAM_HEAD=$(git rev-parse upstream/main)
+          UPSTREAM_SHORT=$(git rev-parse --short upstream/main)
+
+          if [ "$BASE_SHA" = "$UPSTREAM_SHORT" ] || [ "$(git rev-parse "$BASE_SHA")" = "$UPSTREAM_HEAD" ]; then
+            echo "Already up to date with upstream/main ($UPSTREAM_SHORT)."
+            exit 0
+          fi
+
+          AHEAD=$(git rev-list --count "$BASE_SHA..upstream/main")
+          echo "Upstream ahead by $AHEAD commits ($BASE_SHA -> $UPSTREAM_SHORT)"
           if [ "$AHEAD" -eq 0 ]; then
             exit 0
           fi
-          BRANCH="sync/upstream-$(date +%Y%m%d)"
+
+          BRANCH="sync/upstream-${UPSTREAM_SHORT}"
           git checkout -b "$BRANCH"
-          if git merge --no-edit upstream/main; then
+
+          if git diff "$BASE_SHA..upstream/main" | git apply --3way --index; then
+            printf '%s\n' "$UPSTREAM_SHORT" > .upstream-sync
+            git add .upstream-sync
+            git commit -m "chore(upstream): sync asoluya/mibo $BASE_SHA..$UPSTREAM_SHORT ($AHEAD commits)"
             git push -u origin "$BRANCH" --force
             gh pr create --base main --head "$BRANCH" \
-              --title "chore: sync upstream asoluya/mibo ($AHEAD commits)" \
-              --body "自动合并上游 \`asoluya/mibo\` 的 $AHEAD 条新提交。合并前请确认 \`PeacePolicyTest\` 与 \`PeaceForkConfigTest\` 全部通过。" \
+              --title "chore: sync upstream asoluya/mibo ($BASE_SHA → $UPSTREAM_SHORT, $AHEAD commits)" \
+              --body "自动同步上游 \`asoluya/mibo\` 的 $AHEAD 条新提交（\`$BASE_SHA\` → \`$UPSTREAM_SHORT\`）。合并前请确认 GitHub Actions 中的 \`PeacePolicyTest\`、\`PeaceNetworkInterceptorTest\` 与 \`PeaceForkConfigTest\` 全部通过。" \
               || true
           else
-            git merge --abort
-            echo "Upstream merge has conflicts; manual review required."
+            echo "Upstream 3-way patch has conflicts; manual review required."
+            git status --short
             exit 1
           fi
