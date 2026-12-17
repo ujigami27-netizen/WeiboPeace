@@ -1106,12 +1106,6 @@ fun AccountRelatedScreen(nav: NavState) {
  */
 @Composable
 fun BarPositionScreen(nav: NavState) {
-    var barGlassAlpha by remember { mutableFloatStateOf(App.settings.barGlassTransparency) }
-    var hdrGlassHighlight by remember { mutableStateOf(App.settings.hdrGlassHighlight) }
-    var systemGlassExperimental by remember { mutableStateOf(App.settings.systemGlassExperimental) }
-    var liquidGlassSwitch by remember { mutableStateOf(App.settings.liquidGlass) }
-    var liquidGlassRefraction by remember { mutableFloatStateOf(App.settings.liquidGlassRefraction) }
-    var homeStatusBarBlur by remember { mutableStateOf(App.settings.homeStatusBarBlur) }
     var offsetX by remember { mutableFloatStateOf(App.settings.barOffsetX) }
     var offsetY by remember { mutableFloatStateOf(App.settings.barOffsetY) }
     var scale by remember { mutableFloatStateOf(App.settings.barScale) }

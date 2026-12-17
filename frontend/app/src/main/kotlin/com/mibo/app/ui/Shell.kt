@@ -165,7 +165,12 @@ import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.basic.FloatingNavigationBar
 import top.yukonga.miuix.kmp.basic.FloatingNavigationBarDefaults
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.InputField
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.ImeAction
 import top.yukonga.miuix.kmp.basic.ListPopupColumn
 import top.yukonga.miuix.kmp.basic.PopupPositionProvider
 import top.yukonga.miuix.kmp.basic.Text
@@ -827,8 +832,8 @@ fun MainShell(nav: NavState) {
     }
     val barsHideFraction = animateFloatAsState(
         targetValue = if (barsHidden && App.settings.hideBarsOnScroll) 1f else 0f,
-        // 顶底栏出现/消失走弹簧（液态感），不再线性 tween。
-        animationSpec = spring(dampingRatio = 0.85f, stiffness = 260f),
+        // 对齐官方 Miuix GlassMotion.navShowHide() = folmeSpring(1f, 0.3f)
+        animationSpec = GlassMotion.navShowHide(),
         label = "barsHideFraction",
     )
 
@@ -944,6 +949,30 @@ fun MainShell(nav: NavState) {
                         // The bar rides its page: a pushed page slides over it with
                         // parallax, so no cover-timed retire is needed any more.
                         .graphicsLayer { alpha = 1f - barsHideFraction.value },
+                )
+                // 顶栏因滑动收起时，常驻状态栏渐进模糊保护带平滑接管，防止内容与状态栏图标裸撞。
+                val statusBandDensity = LocalDensity.current
+                StatusBarProgressiveBlurBand(
+                    modifier = Modifier.align(Alignment.TopCenter),
+                    enabled = !feedPanelCovering && (tab != 0 || App.settings.homeStatusBarBlur),
+                    scrollFraction = {
+                        val h = barsHideFraction.value.coerceIn(0f, 1f)
+                        if (h <= 0.001f) {
+                            0f
+                        } else {
+                            val activeScroll = when (tab) {
+                                0 -> {
+                                    val slotKey = feedSlotKeys.getOrElse(feedPager.currentPage) {
+                                        feedPager.currentPage.toString()
+                                    }
+                                    listScrollAlpha(timelineScrollHolder.listStateFor(slotKey), statusBandDensity)
+                                }
+                                1 -> if (guest) 0f else listScrollAlpha(messagesState.listState, statusBandDensity)
+                                else -> listScrollAlpha(profileListState, statusBandDensity)
+                            }
+                            (activeScroll * h).coerceIn(0f, 1f)
+                        }
+                    },
                 )
             }
         }
@@ -1353,11 +1382,7 @@ private fun MainBarUnderlay(
         {
             val slotKey = feedSlotKeys.getOrElse(feedPager.currentPage) { feedPager.currentPage.toString() }
             val listState = timelineScrollHolder.listStateFor(slotKey)
-            if (feedHasTabs) {
-                twoRowListScrollAlpha(listState, density, contentGap = 16.dp)
-            } else {
-                listScrollAlpha(listState, density)
-            }
+            listScrollAlpha(listState, density)
         }
     }
     val messagesScrollAlpha = remember(messagesState, guest, density) {
@@ -1588,8 +1613,21 @@ private fun HomeSearchOverlay(
         listState.scrollToItem(0)
     }
 
+    val overlayKeyboard = LocalSoftwareKeyboardController.current
+    val overlayFocusManager = LocalFocusManager.current
+    LaunchedEffect(listState.isScrollInProgress) {
+        if (listState.isScrollInProgress) {
+            overlayFocusManager.clearFocus()
+            overlayKeyboard?.hide()
+        }
+    }
+
     val activeSelectKeyword: (String) -> Unit = { keyword ->
-        if (searchExpanded) onSelectKeyword(keyword)
+        if (searchExpanded) {
+            overlayFocusManager.clearFocus()
+            overlayKeyboard?.hide()
+            onSelectKeyword(keyword)
+        }
     }
 
     Box(modifier) {
@@ -1836,34 +1874,74 @@ private fun FeedTitleRow(
                     ) {
                         BackIconButton(onClick = onSearchCancel)
                         Spacer(Modifier.width(8.dp))
-                        InputField(
-                            query = searchQuery,
-                            onQueryChange = onSearchQueryChange,
-                            onSearch = onSearchSubmit,
-                            expanded = true,
-                            onExpandedChange = { isExpanded ->
-                                if (!isExpanded) onSearchCancel()
-                            },
+                        // 不使用 Miuix InputField(expanded=true)：它挂载即强行 requestFocus 弹键盘，
+                        // 会遮住热搜榜。改用 Miuix 视觉规范的 BasicTextField 胶囊，仅在用户主动点输入框时弹键盘。
+                        Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .onPreviewKeyEvent { event ->
-                                    val enter = event.key == Key.Enter ||
-                                        event.key == Key.NumPadEnter ||
-                                        event.key == Key.Search
-                                    if (event.type == KeyEventType.KeyDown && enter) {
-                                        onSearchSubmit(searchQuery)
-                                        true
-                                    } else {
-                                        false
+                                .height(40.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(scheme.surfaceContainerHigh)
+                                .padding(start = 12.dp, end = 4.dp),
+                            contentAlignment = Alignment.CenterStart,
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    imageVector = MiuixIcons.Search,
+                                    contentDescription = null,
+                                    tint = scheme.onSurfaceSecondary,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Box(
+                                    modifier = Modifier.weight(1f),
+                                    contentAlignment = Alignment.CenterStart,
+                                ) {
+                                    if (searchQuery.isEmpty()) {
+                                        Text(
+                                            text = "搜索微博 / 图片 / 视频 / 用户 / 超话",
+                                            color = scheme.onSurfaceSecondary,
+                                            fontSize = 14.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
                                     }
-                                },
-                            label = "搜索微博 / 图片 / 视频 / 用户 / 超话",
-                            trailingIcon = {
+                                    BasicTextField(
+                                        value = searchQuery,
+                                        onValueChange = onSearchQueryChange,
+                                        singleLine = true,
+                                        textStyle = TextStyle(
+                                            color = scheme.onSurface,
+                                            fontSize = 15.sp,
+                                        ),
+                                        cursorBrush = SolidColor(scheme.primary),
+                                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                                        keyboardActions = KeyboardActions(
+                                            onSearch = { onSearchSubmit(searchQuery) },
+                                        ),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .onPreviewKeyEvent { event ->
+                                                val enter = event.key == Key.Enter ||
+                                                    event.key == Key.NumPadEnter ||
+                                                    event.key == Key.Search
+                                                if (event.type == KeyEventType.KeyDown && enter) {
+                                                    onSearchSubmit(searchQuery)
+                                                    true
+                                                } else {
+                                                    false
+                                                }
+                                            },
+                                    )
+                                }
                                 if (searchQuery.isNotEmpty()) {
                                     val clearTint = scheme.onSurface.copy(alpha = 0.28f)
                                     Canvas(
                                         modifier = Modifier
-                                            .size(36.dp)
+                                            .size(32.dp)
                                             .semantics { contentDescription = "清除" }
                                             .clickable(
                                                 interactionSource = remember { MutableInteractionSource() },
@@ -1894,8 +1972,8 @@ private fun FeedTitleRow(
                                         }
                                     }
                                 }
-                            },
-                        )
+                            }
+                        }
                         Spacer(Modifier.width(8.dp))
                         // 右侧胶囊「搜索」钮（muju 同款布局）：与键盘搜索键同一条提交路径。
                         Box(
@@ -1950,22 +2028,25 @@ private fun SegmentedTabRow(
     val scheme = MiuixTheme.colorScheme
     val isDark = scheme.background.luminance() < 0.5f
     val backdrop = LocalBackdrop.current
+    val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val segmentWidthPx = with(density) { segmentWidth.toPx() }
-    // 官方 Miuix 分段指示器动效：GlassMotion.default() = folmeSpring(0.95f, 0.35f)
+    val currentSelected by rememberUpdatedState(selectedIndex)
+    val currentOnSelect by rememberUpdatedState(onSelect)
+    // 官方 Miuix 分段指示器动效：直接驱动 posAnim，跟手与松手归位无缝衔接，零回跳闪现
     val posAnim = remember { Animatable(selectedIndex.toFloat()) }
+    var dragging by remember { mutableStateOf(false) }
     LaunchedEffect(selectedIndex) {
-        posAnim.animateTo(
-            selectedIndex.toFloat(),
-            GlassMotion.default(),
-        )
+        if (!dragging) {
+            posAnim.animateTo(
+                selectedIndex.toFloat(),
+                GlassMotion.default(),
+            )
+        }
     }
-    var dragOffsetPx by remember { mutableFloatStateOf(0f) }
-    val maxOffset = segmentWidth * (count - 1).coerceAtLeast(0)
+    val maxIndex = (count - 1).coerceAtLeast(0).toFloat()
     val indicatorWidth = segmentWidth
-    val indicatorX = (segmentWidth * (posAnim.value + 0.5f) - indicatorWidth / 2 +
-        with(density) { dragOffsetPx.toDp() })
-        .coerceIn(0.dp, maxOffset + segmentWidth - indicatorWidth)
+    val indicatorX = (segmentWidth * posAnim.value.coerceIn(0f, maxIndex))
     val shape = RoundedCornerShape(50)
     val glassActive = glass && backdrop != null && isRuntimeShaderSupported()
     Box(
@@ -2002,18 +2083,26 @@ private fun SegmentedTabRow(
         Row(
             Modifier.pointerInput(count, segmentWidthPx) {
                 detectHorizontalDragGestures(
+                    onDragStart = { dragging = true },
                     onDragEnd = {
-                        val basePx = selectedIndex * segmentWidthPx
-                        val target = ((basePx + dragOffsetPx) / segmentWidthPx).roundToInt()
-                            .coerceIn(0, count - 1)
-                        dragOffsetPx = 0f
-                        if (target != selectedIndex) onSelect(target)
+                        dragging = false
+                        val target = posAnim.value.roundToInt().coerceIn(0, (count - 1).coerceAtLeast(0))
+                        scope.launch {
+                            posAnim.animateTo(target.toFloat(), GlassMotion.default())
+                        }
+                        if (target != currentSelected) currentOnSelect(target)
                     },
-                    onDragCancel = { dragOffsetPx = 0f },
+                    onDragCancel = {
+                        dragging = false
+                        scope.launch {
+                            posAnim.animateTo(currentSelected.toFloat(), GlassMotion.default())
+                        }
+                    },
                 ) { _, dragAmount ->
-                    val basePx = selectedIndex * segmentWidthPx
-                    dragOffsetPx = (basePx + dragOffsetPx + dragAmount)
-                        .coerceIn(0f, segmentWidthPx * (count - 1).coerceAtLeast(0)) - basePx
+                    if (segmentWidthPx > 0f) {
+                        val next = (posAnim.value + dragAmount / segmentWidthPx).coerceIn(0f, maxIndex)
+                        scope.launch { posAnim.snapTo(next) }
+                    }
                 }
             },
         ) {

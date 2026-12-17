@@ -187,7 +187,6 @@ private fun Modifier.softGlassCapsule(radius: Dp): Modifier {
     } else {
         this.clip(shape)
             .background(MiuixTheme.colorScheme.surfaceContainerHigh)
-            .border(1.dp, MiuixTheme.colorScheme.onSurface.copy(alpha = 0.08f), shape)
     }
 }
 

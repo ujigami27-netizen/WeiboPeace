@@ -450,19 +450,10 @@ fun SuperTopicScreen(nav: NavState, containerId: String, fallbackUrl: String) {
                                             .clip(RoundedCornerShape(50))
                                             .background(
                                                 if (selected) {
-                                                    scheme.primary.copy(alpha = 0.25f)
+                                                    scheme.tertiaryContainer
                                                 } else {
                                                     scheme.surfaceContainerHigh
                                                 },
-                                            )
-                                            .border(
-                                                1.dp,
-                                                if (selected) {
-                                                    scheme.primary.copy(alpha = 0.5f)
-                                                } else {
-                                                    scheme.onSurface.copy(alpha = 0.22f)
-                                                },
-                                                RoundedCornerShape(50),
                                             )
                                             .clickable {
                                                 scope.launch { pagerState.animateScrollToPage(idx) }

@@ -165,6 +165,7 @@ import top.yukonga.miuix.kmp.icon.extended.Report
 import top.yukonga.miuix.kmp.overlay.OverlayListPopup
 import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.theme.LocalDismissState
+import top.yukonga.miuix.kmp.glass.GlassMotion
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
@@ -1750,8 +1751,8 @@ internal fun CommentActionButtons(
 }
 
 private val SortEntries = listOf("热度" to CommentSort.Hot, "时间" to CommentSort.Time)
-private val SortSpring = spring<Float>(dampingRatio = 0.82f, stiffness = 420f)
-private val SortPressSpring = spring<Float>(dampingRatio = 1f, stiffness = 438.65f)
+private val SortSpring = GlassMotion.default<Float>()
+private val SortPressSpring = GlassMotion.pressDown<Float>()
 
 @Composable
 private fun SortSwitch(

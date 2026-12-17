@@ -96,6 +96,7 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.basic.Close
 import top.yukonga.miuix.kmp.icon.extended.Delete
 import top.yukonga.miuix.kmp.icon.extended.Search
+import top.yukonga.miuix.kmp.glass.GlassMotion
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
@@ -494,7 +495,7 @@ private object SearchHistoryDefaults {
 }
 
 private val HistoryEase = CubicBezierEasing(0.3f, 0f, 0.1f, 1f)
-private val HistoryPressSpring = spring<Float>(dampingRatio = 1f, stiffness = 438.65f)
+private val HistoryPressSpring = GlassMotion.pressDown<Float>()
 private val HistoryChipPressedLight = Color(0x1F000000)
 private val HistoryChipPressedDark = Color(0x33FFFFFF)
 

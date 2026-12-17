@@ -96,7 +96,7 @@ fun listScrollAlpha(
     listState: LazyListState,
     density: Density,
     startOffset: Dp = 0.dp,
-    rampDistance: Dp = GlassTopAppBarDefaults.ProgressiveBlurRampDistance,
+    rampDistance: Dp = GlassTopAppBarDefaults.RampDistance,
 ): Float {
     val scrolled = if (listState.firstVisibleItemIndex > 0) Float.MAX_VALUE
     else listState.firstVisibleItemScrollOffset.toFloat()
@@ -112,12 +112,12 @@ fun listScrollAlpha(
 fun twoRowListScrollAlpha(
     listState: LazyListState,
     density: Density,
-    contentGap: Dp = 64.dp,
+    @Suppress("UNUSED_PARAMETER") contentGap: Dp = 0.dp,
 ): Float = listScrollAlpha(
     listState = listState,
     density = density,
-    startOffset = contentGap,
-    rampDistance = 56.dp,
+    startOffset = 0.dp,
+    rampDistance = GlassTopAppBarDefaults.RampDistance,
 )
 
 /** [listScrollAlpha] 的 draw 阶段 producer 封装，供 [AppBarSurface] 等复用。 */
@@ -252,6 +252,35 @@ fun AppBarSurface(
             )
         }
         content()
+    }
+}
+
+/**
+ * 常驻状态栏渐进模糊保护带：当顶栏因「滑动隐藏顶/底栏」收起时，仍锚定屏幕顶部状态栏区域，
+ * 复用 Miuix 官方 `AppBarSurface` 渐进模糊与 `BandOverhang`，防止滚动内容与状态栏时钟/图标裸撞。
+ * 调用方传入 `scrollFraction = { scrollAlpha * barsHideFraction }`，与顶栏平滑互补且零双层叠加。
+ */
+@Composable
+fun StatusBarProgressiveBlurBand(
+    scrollFraction: () -> Float,
+    modifier: Modifier = Modifier,
+    containerColor: Color = pageContainerColor(),
+    enabled: Boolean = true,
+) {
+    if (!enabled) return
+    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    if (statusBarTop <= 0.dp) return
+    AppBarSurface(
+        modifier = modifier.fillMaxWidth(),
+        containerColor = containerColor,
+        scrollFraction = scrollFraction,
+        statusBarBlur = true,
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(statusBarTop + 6.dp),
+        )
     }
 }
 

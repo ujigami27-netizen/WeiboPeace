@@ -328,9 +328,10 @@ fun StatusCard(
             onToggleFavorite = handleFavorite,
             cloudFavorited = cloudFavorited,
             onToggleCloudFavorite = null,
-            onDelete = if (canDelete && PeacePolicy.isWritable()) { { if (!deleting) confirmDelete = true } } else null,
+            // 个人止损操作（删自己微博、改自己微博可见范围）在只读锁定时同样放行，与 PeaceNetworkInterceptor 一致
+            onDelete = if (canDelete) { { if (!deleting) confirmDelete = true } } else null,
             onEdit = if (PeacePolicy.isWritable()) handleEdit else null,
-            onModifyVisible = if (PeacePolicy.isWritable()) handleModifyVisible else null,
+            onModifyVisible = handleModifyVisible,
             onCopyLinks = handleCopyLinks,
             onCopyWeiboLink = handleCopyWeiboLink,
             onShareImage = null,

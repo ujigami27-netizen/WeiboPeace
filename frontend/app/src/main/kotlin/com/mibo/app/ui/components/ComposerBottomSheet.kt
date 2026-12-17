@@ -131,6 +131,7 @@ import top.yukonga.miuix.kmp.overlay.OverlayBottomSheet
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.theme.Colors
+import top.yukonga.miuix.kmp.glass.GlassMotion
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import kotlinx.coroutines.CancellationException
@@ -1530,11 +1531,7 @@ private fun ToolbarIcon(
     val pressed by interactionSource.collectIsPressedAsState()
     val pressScale by animateFloatAsState(
         targetValue = if (pressed && enabled) 0.92f else 1f,
-        animationSpec = if (pressed && enabled) {
-            tween(durationMillis = 70)
-        } else {
-            spring(dampingRatio = 0.35f, stiffness = Spring.StiffnessMedium)
-        },
+        animationSpec = if (pressed && enabled) GlassMotion.pressDown() else GlassMotion.pressUp(),
         label = "composerToolbarIconPressScale",
     )
     val shape = remember { RoundedCornerShape(8.dp) }

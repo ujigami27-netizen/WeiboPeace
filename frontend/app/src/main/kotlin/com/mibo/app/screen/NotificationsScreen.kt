@@ -56,6 +56,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mibo.app.App
+import com.mibo.app.peace.PeacePolicy
 import com.mibo.app.data.Membership
 import com.mibo.app.data.NotificationItem
 import com.mibo.app.data.NotificationTab
@@ -383,6 +384,7 @@ fun NotificationsScreen(
                                         item = item,
                                         unread = item.id in unreadIds,
                                         canReply = canReply &&
+                                            PeacePolicy.isWritable() &&
                                             item.targetStatus?.id?.isNotBlank() == true &&
                                             item.commentId.isNotBlank(),
                                         onUser = { uid -> if (uid.isNotBlank()) nav.push(Route.Profile(uid)) },
@@ -504,7 +506,7 @@ fun NotificationsScreen(
         }
     }
 
-    replyTarget?.let { target ->
+    replyTarget?.takeIf { PeacePolicy.isWritable() }?.let { target ->
         val status = target.targetStatus
         if (status != null && target.commentId.isNotBlank()) {
             ComposerBottomSheet(

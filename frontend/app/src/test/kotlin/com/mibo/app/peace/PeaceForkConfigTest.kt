@@ -103,4 +103,28 @@ class PeaceForkConfigTest {
         val rewardPng = File(appRoot(), "src/main/res/drawable-nodpi/reward_code.png")
         assertFalse("Upstream reward_code.png must be removed", rewardPng.exists())
     }
+
+    @Test
+    fun searchHotDiscoveryAndStatusBarBlurAndReadOnlyConsistencyGuards() {
+        val shellKt = File(appRoot(), "src/main/kotlin/com/mibo/app/ui/Shell.kt").readText()
+        assertFalse("FeedTitleRow must not use auto-focusing InputField over Hot Search", Regex("""^\s*InputField\(""", RegexOption.MULTILINE).containsMatchIn(shellKt))
+        assertTrue("Shell must mount stationary StatusBarProgressiveBlurBand when top bar hides", shellKt.contains("StatusBarProgressiveBlurBand("))
+        assertTrue("barsHideFraction must use official GlassMotion.navShowHide()", shellKt.contains("GlassMotion.navShowHide()"))
+
+        val blurKt = File(appRoot(), "src/main/kotlin/com/mibo/app/ui/Blur.kt").readText()
+        assertTrue("Blur.kt must define StatusBarProgressiveBlurBand", blurKt.contains("fun StatusBarProgressiveBlurBand("))
+        assertTrue("listScrollAlpha must use official GlassTopAppBarDefaults.RampDistance", blurKt.contains("GlassTopAppBarDefaults.RampDistance"))
+
+        val statusCardKt = File(appRoot(), "src/main/kotlin/com/mibo/app/ui/components/StatusCard.kt").readText()
+        assertTrue("StatusCard must allow own-post delete while locked", statusCardKt.contains("onDelete = if (canDelete)"))
+        assertTrue("StatusCard must allow own-post visibility change while locked", statusCardKt.contains("onModifyVisible = handleModifyVisible"))
+
+        val notifKt = File(appRoot(), "src/main/kotlin/com/mibo/app/screen/NotificationsScreen.kt").readText()
+        assertTrue("NotificationsScreen must gate reply action with PeacePolicy.isWritable()", notifKt.contains("PeacePolicy.isWritable()"))
+
+        val toolBtnKt = File(appRoot(), "src/main/kotlin/com/mibo/app/ui/components/ComposerToolButton.kt").readText()
+        assertFalse("ComposerToolButton must not use 0.35f jelly spring", toolBtnKt.contains("dampingRatio = 0.35f"))
+        val composerKt = File(appRoot(), "src/main/kotlin/com/mibo/app/ui/components/ComposerBottomSheet.kt").readText()
+        assertFalse("ComposerBottomSheet must not use 0.35f jelly spring", composerKt.contains("dampingRatio = 0.35f"))
+    }
 }

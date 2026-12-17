@@ -1,9 +1,7 @@
 package com.mibo.app.ui.components
 
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
+import top.yukonga.miuix.kmp.glass.GlassMotion
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -36,11 +34,7 @@ internal fun ComposerToolButton(
     val pressed by interactionSource.collectIsPressedAsState()
     val pressScale by animateFloatAsState(
         targetValue = if (pressed) 0.92f else 1f,
-        animationSpec = if (pressed) {
-            tween(durationMillis = 70)
-        } else {
-            spring(dampingRatio = 0.35f, stiffness = Spring.StiffnessMedium)
-        },
+        animationSpec = if (pressed) GlassMotion.pressDown() else GlassMotion.pressUp(),
         label = "composerToolScale",
     )
     Box(
