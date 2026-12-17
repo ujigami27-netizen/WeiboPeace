@@ -149,26 +149,26 @@ class PeaceForkConfigTest {
 
     @Test
     fun darkModeContrastMotionStopLossAndUpstreamSyncInvariants() {
-        val followBadge = File(repoRoot, "frontend/app/src/main/kotlin/com/mibo/app/ui/components/FollowBadge.kt").readText()
+        val followBadge = File(appRoot(), "src/main/kotlin/com/mibo/app/ui/components/FollowBadge.kt").readText()
         assertTrue("FollowBadge must adapt to dark theme", followBadge.contains("isDarkTheme()"))
 
-        val detail = File(repoRoot, "frontend/app/src/main/kotlin/com/mibo/app/screen/DetailScreen.kt").readText()
+        val detail = File(appRoot(), "src/main/kotlin/com/mibo/app/screen/DetailScreen.kt").readText()
         assertTrue("DetailScreen fanTier badge must adapt to dark theme", detail.contains("com.mibo.app.ui.isDarkTheme()"))
 
-        val messages = File(repoRoot, "frontend/app/src/main/kotlin/com/mibo/app/screen/MessagesScreen.kt").readText()
+        val messages = File(appRoot(), "src/main/kotlin/com/mibo/app/screen/MessagesScreen.kt").readText()
         assertFalse("MessagesScreen must use MiuixTheme.colorScheme.error instead of hardcoded iOS red", messages.contains("Color(0xFFFF3B30)"))
 
-        val notifications = File(repoRoot, "frontend/app/src/main/kotlin/com/mibo/app/screen/NotificationsScreen.kt").readText()
+        val notifications = File(appRoot(), "src/main/kotlin/com/mibo/app/screen/NotificationsScreen.kt").readText()
         assertFalse("NotificationsScreen tab indicator must not use LinearEasing", notifications.contains("tween(200, easing = LinearEasing)"))
         assertTrue("NotificationsScreen tab indicator must use GlassMotion.default()", notifications.contains("GlassMotion.default()"))
 
-        val library = File(repoRoot, "frontend/app/src/main/kotlin/com/mibo/app/screen/LibraryScreens.kt").readText()
+        val library = File(appRoot(), "src/main/kotlin/com/mibo/app/screen/LibraryScreens.kt").readText()
         assertTrue("HistoryScreen must handle Back when filterOpen", library.contains("BackHandler(enabled = filterOpen)"))
 
-        val repo = File(repoRoot, "frontend/app/src/main/kotlin/com/mibo/app/data/Repo.kt").readText()
+        val repo = File(appRoot(), "src/main/kotlin/com/mibo/app/data/Repo.kt").readText()
         assertTrue("Repo.modifyVisible must block expanding visibility to Public when locked", repo.contains("if (visibility == WeiboVisibility.Public)"))
 
-        val upstreamSync = File(repoRoot, ".upstream-sync")
+        val upstreamSync = File(appRoot().parentFile.parentFile, ".upstream-sync")
         assertTrue(".upstream-sync baseline must exist", upstreamSync.exists() && upstreamSync.readText().trim().isNotEmpty())
     }
 }
